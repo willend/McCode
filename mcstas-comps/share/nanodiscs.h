@@ -126,7 +126,7 @@ double FormfactorCylinder(double q, double MajorSemiAxis, double MinorSemiAxis, 
 		double ReturnValue;
 
 		// Computation
-		ReturnValue = j0(q * r * sin(Alpha)) * sin(q * l * cos(Alpha) / 2.f) / (q * l * cos(Alpha) / 2.f);
+		ReturnValue = sans_J0(q * r * sin(Alpha)) * sin(q * l * cos(Alpha) / 2.f) / (q * l * cos(Alpha) / 2.f);
 
 		return ReturnValue;
 	}
