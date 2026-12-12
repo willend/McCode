@@ -25,11 +25,11 @@ PG 002 oriented examples:
 - **Test: Mono=3 Detector: psd1_I=8.9e-05**
 - **Test: Mono=4 Detector: psd1_I=8.9e-05**
 - **Test: Mono=5 Detector: psd1_I=8.9e-05**
-- **Test: Mono=6 Detector: psd1_I=1.0e-04**
+- **Test: Mono=6 Detector: psd1_I=1.07e-04**
 - **Test: Mono=6 PG=1 Detector: psd1_I=1.3e-04**
-- **Test: Mono=6 powder=1 Moz=60 Detector: psd1_I=4.5e-07**
-- **Test: Mono=6 ay=2.13389 az=-1.232 bz=2.464 cx=6.711 Detector: psd1_I=1.0e-04**
-- **Test: Mono=6 ay=2.94447 by=1.47224 bz=2.54999 cx=0.936252 recip=1 Detector: psd1_I=1.0e-04**
+- **Test: Mono=6 powder=1 Moz=60 Detector: psd1_I=5.5e-07**
+- **Test: Mono=6 ay=2.13389 az=-1.232 bz=2.464 cx=6.711 Detector: psd1_I=1.07e-04**
+- **Test: Mono=6 ay=2.94447 by=1.47224 bz=2.54999 cx=0.936252 recip=1 Detector: psd1_I=1.07e-04**
 - **Test: Mono=7 ay=2.94447 by=1.47224 bz=2.54999 cx=0.936252 recip=1 Detector: psd1_I=9.6e-05**
 - SiO2 lattice orientation examples:
 - Example: Mono=1 DM=4.25504 lmin=0.1 lmax=7.0 lambda=6.0
@@ -49,7 +49,7 @@ Parameters in **boldface** are required; the others are optional.
 | Moz | arcmin | Mosaicity | 40 |
 | reflections | str | input-file for Single_crystal (Mono=6) | "C_graphite.lau" |
 | NXrefs | str | input-file for NCrystal (Mono=7) | "C_sg194_pyrolytic_graphite.ncmat" |
-| DM | AA | Mono lattice spacing (should be chosen compatible with file-unput when Mono=6/7 | 3.3539 |
+| DM | AA | Mono lattice spacing (should be chosen compatible with file-input when Mono=6/7 | 3.3539 |
 | PG | 1 | PG-mode for Single_crystal (range 0-1) | 0 |
 | powder | 1 | Powder-mode for Single_crystal | 0 |
 | order | 1 | Maximum order of scattering in Single_crystal | 0 |
@@ -65,7 +65,7 @@ Parameters in **boldface** are required; the others are optional.
 | recip | 1 | Flag to indicate if ax/y/z, bx/y/z, cx/y/z lattice corrdinates are in direct (=0) or reciprocal space units | 0 |
 | dthick | m | Thickness of mono slab in Mono=6/7 cases | 0.0015 |
 | p_transmit | 1 | Probability of transmission in Single_crystal Mono=6 case | 0.001 |
-| lambda | AA | Target mochromator wavelength | 2.0 |
+| lambda | AA | Target monochromator wavelength | 2.0 |
 
 ## Links
 

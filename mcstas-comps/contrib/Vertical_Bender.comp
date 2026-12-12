@@ -5,7 +5,7 @@
 *         Risoe National Laboratory, Roskilde, Denmark
 *         Institut Laue Langevin, Grenoble, France
 *
-* Component: Vertical_Bender_Down
+* Component: Vertical_Bender
 *
 * %I
 * Written by: Andrew Jackson, Richard Heenan
@@ -33,7 +33,7 @@
 * closely for the first crossing of either wall. If diststep1 is too
 * large than a "grazing incidence reflection" may be missed altogether. 
 * If diststep1 is too small, then the code will run slower!
-* Exact intersection tmes with the flat sides and ends of the bender channel are calculated
+* Exact intersection times with the flat sides and ends of the bender channel are calculated
 * first in order to limit the time spent tracking curved trajectories.
 * Turning gravity off will not make this run any faster, as the same method is used.
 *
@@ -69,12 +69,13 @@
 * rTopPar:    [vector] Parameters for reflectivity of bender top surface
 * rBottomPar: [vector] Parameters for reflectivity of bender bottom surface
 * rSidesPar:  [vector] Parameters for reflectivity of bender sides surface
-* diststep1:       [m] inital collision search steps for trajectory in cylinder when gravity is non zero
+* diststep1:       [m] initial collision search steps for trajectory in cylinder when gravity is non zero
 * diststep2:       [m] final steps for trajectory in cylinder
 * debug:           [1] 0 to 10 for zero to maximum print out - reduce number of neutrons to run !
 * alwaystrack:     [1] default 0, 1 to force tracking even when gravity is off
 * G: [m/s^2] Gravitational acceleration (currently unused)
 * drawOption: [1] Drawing detail for mcdisplay, 1: fine, 2: normal, 3: rough
+* recurse_max: [1] Maximum number of propagation steps per ray before it is absorbed
 *
 * CALCULATED PARAMETERS:
 *
@@ -201,7 +202,7 @@ INITIALIZE%{
   }
 
   if (drawOption<1 || drawOption>3) {
-    fprintf(stderr, "Vertical_Bender: %s: drawOption %ld not supported. Exiting.\n",
+    fprintf(stderr, "Vertical_Bender: %s: drawOption %i not supported. Exiting.\n",
 	    NAME_CURRENT_COMP, drawOption);
     exit(1);
   }
@@ -253,9 +254,9 @@ TRACE
   // RKH there is no "stuck in infinite loop" checking here ...
   // RKH not used    const double whalf = 0.5*xwidth; /* half width of guide */
   double Gx, Gy, Gz;
-  const double hhalf = 0.5 * yheight; /* half height of guide */
-                                      // RKH, not used      const double z_off = radius*sin(length/radius); /* z-comp of guide length */
-  const double dThreshold = 1e-10;    /* distance threshold */
+  const double hhalf = 0.5 * yheight;                    /* half height of guide */
+                                                         // RKH, not used      const double z_off = radius*sin(length/radius); /* z-comp of guide length */
+  const double dThreshold = 1e-10 * (1 + fabs (radius)); /* distance threshold, scaled for rounding at large radius */
   const double tThreshold = dThreshold / sqrt (vx * vx + vy * vy + vz * vz);
   double angle_z_vout; /* angle between z-axis and v_out */
 
@@ -582,8 +583,8 @@ MCDISPLAY
     }
 
     for (j = 0; j < nMax - 1; j++) {
-      line (0.5 * xwidth, yplot[j], zplot[j], 0.5 * xwidth, yplot[j + 1], zplot[j + 1]);
-      line (-0.5 * xwidth, yplot[j], zplot[j], -0.5 * xwidth, yplot[j + 1], zplot[j + 1]);
+      polygon (4, -0.5 * xwidth, yplot[j], zplot[j], 0.5 * xwidth, yplot[j], zplot[j], 0.5 * xwidth, yplot[j + 1], zplot[j + 1], -0.5 * xwidth, yplot[j + 1],
+               zplot[j + 1]);
     }
   }
 

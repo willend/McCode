@@ -15,8 +15,8 @@
 * Cross comparison of Selector components, using McStas and
 * contributed components. It shows that all implementations are equivalent.
 *
-* %Example: selector=1 Detector: VS_Mon_I=0.009
-* %Example: selector=2 Detector: VS_Mon_I=0.0093
+* %Test: selector=1 Detector: VS_Mon_I=0.009
+* %Test: selector=2 Detector: VS_Mon_I=0.0093
 *
 * %Parameters
 * selector: [1]   Choice of the velocity selector to test, with
@@ -31,12 +31,14 @@ DEFINE INSTRUMENT Test_Selectors(int selector=1, lambda=4, phi=48.3, d_vs=0.25)
 
 INITIALIZE
 %{
-  printf("\nTest_Selectors: ");
+  printf ("\nTest_Selectors: ");
   switch (selector) {
   case 1:
-    printf("Using V_selector\n"); break;
+    printf ("Using V_selector\n");
+    break;
   case 2:
-    printf("Using Selector\n"); break;
+    printf ("Using Selector\n");
+    break;
   }
 %}
 

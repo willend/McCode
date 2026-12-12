@@ -9,6 +9,7 @@ import sys
 import os
 import webbrowser
 import subprocess
+import threading
 import time
 import re
 import pathlib
@@ -102,16 +103,20 @@ class McRunQThread(QtCore.QThread):
             # not readable live
             process = subprocess.Popen(self.cmd, 
                                        stdout=subprocess.PIPE,
-                                       stderr=subprocess.STDOUT,
+                                       stderr=subprocess.PIPE,
                                        stdin=subprocess.PIPE,
                                        shell=True,
                                        universal_newlines=True,
                                        cwd=self.cwd)
 
+            # drain stderr concurrently so neither pipe can block the other
+            errthread = threading.Thread(target=lambda: [self.error.emit(l.rstrip('\n')) for l in process.stderr])
+            errthread.start()
             for stdoutdata in process.stdout:
                 self.message.emit(stdoutdata.rstrip('\n'))
+            errthread.join()
 
-            self.process_returncode = process.returncode
+            self.process_returncode = process.wait()
         except Exception as e:
             self.thread_exception.emit(str(e))
             
@@ -341,6 +346,7 @@ class McGuiState(QtCore.QObject):
                 8 - autoplotter
                 9 - format
                10 - Monitor_nD buffersize
+               11 - autodisplayer (str or None)
             params[]:
                 [<par_name>, <value>] pairs
         '''
@@ -424,6 +430,10 @@ class McGuiState(QtCore.QObject):
         autoplot = fixed_params[8]
         if autoplot and simtrace == 0:
             runstr = runstr + ' --autoplot' +  ' --autoplotter=' + mccode_config.configuration["MCPLOT"]
+
+        # autodisplay
+        if fixed_params[11] and simtrace == 0:
+            runstr = runstr + ' --autodisplayer=' + fixed_params[11]
 
         # format
         Format = fixed_params[9]
@@ -522,7 +532,11 @@ class McGuiAppController():
         comprev = os.path.join(mccode_config.configuration["MCCODE_LIB_DIR"], "revision")
         if os.path.exists(comprev):
             self.emitter.message(open(comprev).read(), gui=True)
-        
+        self.emitter.message('Message colours:', gui=True)
+        self.emitter.message('  this colour: info from mcgui', gui=True)
+        self.emitter.message('  this colour: compile / simulation stdout')
+        self.emitter.message('  this colour: compile / simulation stderr\n', err_msg=True)
+
         
         # load instrument file from command line pars, skipping scriptfile
         for a in sys.argv:
@@ -689,7 +703,7 @@ class McGuiAppController():
             def get_compnames(text):
                 ''' return a list of compnames from an instrument definition code text '''
                 comps = []
-                pat = r'COMPONENT[ ]+([\w0-9]+)[ ]*='
+                pat = r'COMPONENT[ ]+(\w+)[ ]*='
                 for l in text.splitlines():
                     m = re.search(pat, l)
                     if m:

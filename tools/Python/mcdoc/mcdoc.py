@@ -171,6 +171,12 @@ def _convert_inline_markup(s):
         tokens.append(repl)
         return '\x01%d\x02' % (len(tokens) - 1)
 
+    # <span class="latex">/<div class="latex"> hold TeX math (MathJax in
+    # the HTML docs): pass it through unescaped
+    s = re.sub(r'<(span|div)\s+class\s*=\s*"latex"\s*>(.*?)</\1\s*>',
+               lambda m: stash(re.sub(r'\s+', ' ', m.group(2)).strip()),
+               s, flags=re.IGNORECASE | re.DOTALL)
+
     # <a href="URL">text</a>  ->  \htmladdnormallink{text}{URL}
     # (single DOTALL pass so link text spanning a hard line-wrap is seen
     # as one unit, rather than being processed line-by-line beforehand)
@@ -2057,8 +2063,8 @@ def main(args):
             if len(results) == 1:
                 f = results[0]
 
-                instr = re.search(r'[\w0-9]+\.instr', args.searchterm)
-                comp = re.search(r'[\w0-9]+\.comp', args.searchterm)
+                instr = re.search(r'\w+\.instr', args.searchterm)
+                comp = re.search(r'\w+\.comp', args.searchterm)
 
                 docdir = mccode_config.directories["docdir"]
 

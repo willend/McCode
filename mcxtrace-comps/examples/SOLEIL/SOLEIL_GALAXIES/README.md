@@ -52,7 +52,7 @@ Expected performance (ray tracing, EXP-OPT-CDC-1029):
 
 ## Examples
 
-- **Test: GALAXIES_E0=10 Detector: GALAXIES_mon_dcm_xy_I=6.05992e+12**
+- **Test: GALAXIES_E0=10 Detector: GALAXIES_mon_dcm_xy_I=1.1407e+19**
 
 ## Input parameters
 
@@ -68,7 +68,7 @@ Parameters in **boldface** are required; the others are optional.
 | GALAXIES_ana_R | m | Analyzer Rowland radius (0.5 - 2 m). | 1.0 |
 | GALAXIES_ana_deg | deg | Spectrometer scattering angle (2-theta at the sample). | 10 |
 | GALAXIES_sample | str | Sample LAU/CIF structure file for the RIXS sample. | "Si.lau" |
-| splits |  |  | 10 |
+| splits | 1 | Number of SPLIT repetitions at the sample | 10 |
 
 ## Links
 

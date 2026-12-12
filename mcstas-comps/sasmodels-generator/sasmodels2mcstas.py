@@ -15,12 +15,8 @@ This parser performs 3 main tasks, each in an independent method:
     - generate_indiv_files(OUTPUT_DIR) creates .comp files for each model.
     - generate_tests() creates test folder for each model.
 
-For the moment, vector input models are created but are not working.
-These include:
-    - core_multi_shell
-    - rpa
-    - onion
-    - spherical_sld
+The vector input models core_multi_shell, rpa and onion compile but are
+not validated against SasView. spherical_sld is not created.
 """
 
 import os
@@ -28,6 +24,7 @@ import re
 import importlib
 import sys
 import shutil
+import subprocess
 
 # Define where to find everything needed.
 DATA_PATH = sys.argv[1]
@@ -113,7 +110,8 @@ def get_params(module_name):
     Returns:
     - param_vals: default values of parameters in SasView.
     - angle_vals: default values of orientational parameters in Sasview.
-    - metadata: extra data from python file: range, description, name"""
+    - metadata: extra data from python file: range, description, units
+    - angle_meta: the same for the orientational parameters"""
     module = importlib.import_module("models." + module_name)
     if hasattr(module, "parameters"):
         params = module.parameters
@@ -121,16 +119,19 @@ def get_params(module_name):
     param_vals = []
     angle_vals = []
     metadata = []
+    angle_meta = []
     for param_list in params:
+        # Save parameter range, description and units
+        meta = [param_list[3], param_list[5], param_list[1].replace("Ang", "AA")]
         if param_list[0] in ["theta", "phi", "Psi", "psi"]:
             # Save angle if anisotropic
             angle_vals.append(param_list[2])
+            angle_meta.append(meta)
         else:
             # Save general parameters
             param_vals.append((param_list[2], param_list[0]))
-        # Save parameter range and description
-        metadata.append([param_list[3], param_list[5], param_list[1]])
-    return param_vals, angle_vals, metadata
+            metadata.append(meta)
+    return param_vals, angle_vals, metadata, angle_meta
 
 
 def search_functions(total_content):
@@ -185,6 +186,18 @@ def __getFormVolumeSign(text):
             return []
 
 
+def suffix_helpers(code, model_name):
+    """Suffix the model's own helper functions with the model name, since
+    models share names such as outer_radius or _fq. The kernel functions
+    are renamed in generate_mcstas_models()."""
+    kernel = re.compile(r"(Fq|Iq|Iqac|Iqabc|form_volume|radius_\w+)$")
+    defs = re.findall(r"^(?:static\s+)?(?:inline\s+)?(?:double|float|int|void)\s+(\w+)\s*\(", code, re.M)
+    for name in set(defs):
+        if not kernel.match(name):
+            code = re.sub(r"\b" + name + r"\s*\(", f"{name}_{model_name}(", code)
+    return code
+
+
 def generate_mcstas_models():
     """Main function, generates the .c files for each model."""
     model_status = {}
@@ -199,10 +212,14 @@ def generate_mcstas_models():
             source = []
 
             for ucode, loc_ucode in user_code:
+                if os.path.basename(loc_ucode) == model_name + ".c":
+                    ucode = suffix_helpers(ucode, model_name)
                 _add_source(source, ucode, loc_ucode)
                 code = "\n".join(source)
                 fname = loc_ucode.split("/")[-1]
             # print(fname)
+            # sasmodels helpers square()/cube() are sas_-prefixed in kernel_header.c to avoid clashes
+            code = re.sub(r"\b(square|cube)\(", r"sas_\1(", code)
             status = 0
             if "form_volume(" in code:
                 code = "\n".join(["#define FORM_VOL", code])
@@ -277,39 +294,13 @@ MCDISPLAY
 %{
 
   if (shape == 0) {	/* cylinder */
-    circle("xz", 0,  yheight/2.0, 0, R);
-    circle("xz", 0, -yheight/2.0, 0, R);
-    line(-R, -yheight/2.0, 0, -R, +yheight/2.0, 0);
-    line(+R, -yheight/2.0, 0, +R, +yheight/2.0, 0);
-    line(0, -yheight/2.0, -R, 0, +yheight/2.0, -R);
-    line(0, -yheight/2.0, +R, 0, +yheight/2.0, +R);
+    cylinder(0, 0, 0, R, yheight, 0, 0, 1, 0);
   }
   else if (shape == 1) { 	/* box */
-    double xmin = -0.5*xwidth;
-    double xmax =  0.5*xwidth;
-    double ymin = -0.5*yheight;
-    double ymax =  0.5*yheight;
-    double zmin = -0.5*zdepth;
-    double zmax =  0.5*zdepth;
-    multiline(5, xmin, ymin, zmin,
-                 xmax, ymin, zmin,
-                 xmax, ymax, zmin,
-                 xmin, ymax, zmin,
-                 xmin, ymin, zmin);
-    multiline(5, xmin, ymin, zmax,
-                 xmax, ymin, zmax,
-                 xmax, ymax, zmax,
-                 xmin, ymax, zmax,
-                 xmin, ymin, zmax);
-    line(xmin, ymin, zmin, xmin, ymin, zmax);
-    line(xmax, ymin, zmin, xmax, ymin, zmax);
-    line(xmin, ymax, zmin, xmin, ymax, zmax);
-    line(xmax, ymax, zmin, xmax, ymax, zmax);
+    box(0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   }
   else if (shape == 2) {	/* sphere */
-    circle("xy", 0,  0.0, 0, R);
-    circle("xz", 0,  0.0, 0, R);
-    circle("yz", 0,  0.0, 0, R);
+    sphere(0, 0, 0, R);
   }
 %}
 END\n\n"""
@@ -320,7 +311,7 @@ END\n\n"""
             total_content = "".join(lines)
             vol_pars = __getFormVolumeSign(total_content)
             _funcs, names = search_functions(total_content)
-            params, angles, metadata = get_params(MODELS[i])
+            params, angles, metadata, angle_meta = get_params(MODELS[i])
 
             # Create function specific variables.
             content_func = {}
@@ -344,22 +335,25 @@ END\n\n"""
                 for (val, name), meta in zip(params, metadata):
                     if MODELS[i] == "elliptical_cylinder" and name == "axis_ratio":
                         name = "r_ratio"
+                    # sasmodels vector name[n] -> McCode vector name
+                    vec = "[" in name
+                    name = name.split("[")[0]
                     content += f"* {name}: [{meta[2]}] ({meta[0]}) {meta[1]}.\n"
-                    if "[" in name:
+                    if vec:
                         content2 += f"      vector {name}=" + "{" + f"{val}" + "},\n"
                     else:
                         content2 += f"      {name}={val},\n"
                     func_param_str += f", {name}"
 
-                    # include polidispersity
+                    # include polidispersity, not for vectors
                     for pd_par in ["rg", "length", "thick", "radius"]:
-                        if pd_par in name:
+                        if pd_par in name and not vec:
                             pd_pars.append(name)
                             n_pd_params += 1
                             content_pd += f"    trace_{name} = (randnorm()*pd_{name}+1.0)*{name};\n"
                             content_pd0 += f"    double trace_{name}={name};\n"
                             pd_condition += f" pd_{name}!=0.0 ||"
-                            pd_def += f"* pd_{name}: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.\n"
+                            pd_def += f"* pd_{name}: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.\n"
                             pd_init += f"        pd_{name}=0.0,\n"
                             break
 
@@ -372,7 +366,8 @@ END\n\n"""
                 pd_condition_ang = "    if ("
                 n_pd_angles = 0
                 if ftype in ["Iqac", "Iqabc"]:
-                    for angle, name in zip(angles, ["theta", "phi", "Psi"]):
+                    for angle, name, meta in zip(angles, ["theta", "phi", "Psi"], angle_meta):
+                        content += f"* {name}: [deg] ({meta[0]}) {meta[1]}.\n"
                         content2 += f"      {name}={angle},\n"
                         func_param_str += f", {name}"
                         pd_angles.append(name)
@@ -380,7 +375,7 @@ END\n\n"""
                         content_pd20 += (
                             f"    double trace_{name}={name}, d{name}=0.0;\n"
                         )
-                        pd_def += f"* pd_{name}: [] (0,360) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.\n"
+                        pd_def += f"* pd_{name}: [] (0,360) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.\n"
                         pd_init += f"        pd_{name}=0.0,\n"
                         pd_condition_ang += f" pd_{name}!=0.0 ||"
                         n_pd_angles += 1
@@ -404,7 +399,7 @@ END\n\n"""
 *         Risoe National Laboratory, Roskilde, Denmark
 *         Institut Laue Langevin, Grenoble, France
 *
-* Component: SasView_{MODELS[i]}
+* Component: SasView_{MODELS[i]}{suffix}
 *
 * %Identification
 * Written by: Jose Robledo
@@ -460,10 +455,10 @@ END\n\n"""
                 content_func[
                     ftype
                 ] += f"""DEFINE COMPONENT SasView_{MODELS[i]}{suffix}
-DEFINITION PARAMETERS ()
 SETTING PARAMETERS (\n"""
                 for val, name in params:
                     if "[" in name:
+                        name = name.split("[")[0]
                         content_func[ftype] += (
                             f"        vector {name}=" + "{" + f"{val}" + "},\n"
                         )
@@ -520,10 +515,14 @@ SETTING PARAMETERS (\n"""
         focus_r=0{pd_init})\n\n"""
 
                 # include coresponding c module and header.
+                # fractal_sq needs USE_CUDA on GPU, see #1501
+                cuda_guard = ""
+                if "SAS_HAVE_fractal_sq" in total_content:
+                    cuda_guard = "#ifdef OPENACC\n#define USE_CUDA\n#endif\n"
                 content_func[
                     ftype
                 ] += f"""\nSHARE %{{
-%include "sas_kernel_header.c"
+{cuda_guard}%include "sas_kernel_header.c"
 
 /* BEGIN Required header for SASmodel {MODELS[i]} */
 {total_content}
@@ -574,7 +573,7 @@ if (xwidth && yheight && zdepth)
 
 TRACE
 %{
-  double t0, t1, v, l_full, l, l_1, dt, d_phi, my_s;
+  double t0, t1, vel, l_full, l, l_1, dt, d_phi, my_s;
   double aim_x=0, aim_y=0, aim_z=1, axis_x, axis_y, axis_z;
   double arg, tmp_vx, tmp_vy, tmp_vz, vout_x, vout_y, vout_z;
   double f, solid_angle, vx_i, vy_i, vz_i, q, qx, qy, qz;
@@ -593,11 +592,11 @@ TRACE
       ABSORB;
 
     /* Neutron enters at t=t0. */
-    v = sqrt(vx*vx + vy*vy + vz*vz);
-    l_full = v * (t1 - t0);          /* Length of full path through sample */
+    vel = sqrt(vx*vx + vy*vy + vz*vz);
+    l_full = vel * (t1 - t0);          /* Length of full path through sample */
     dt = rand01()*(t1 - t0) + t0;    /* Time of scattering */
     PROP_DT(dt);                     /* Point of scattering */
-    l = v*(dt-t0);                   /* Penetration in sample */
+    l = vel*(dt-t0);                   /* Penetration in sample */
 
     vx_i=vx;
     vy_i=vy;
@@ -609,7 +608,7 @@ TRACE
     }
     if(focus_aw && focus_ah) {
       randvec_target_rect_angular(&vx, &vy, &vz, &solid_angle,
-        aim_x, aim_y, aim_z, focus_aw, focus_ah, ROT_A_CURRENT_COMP);
+        aim_x, aim_y, aim_z, focus_aw * DEG2RAD, focus_ah * DEG2RAD, ROT_A_CURRENT_COMP);
     } else if(focus_xw && focus_yh) {
       randvec_target_rect(&vx, &vy, &vz, &solid_angle,
         aim_x, aim_y, aim_z, focus_xw, focus_yh, ROT_A_CURRENT_COMP);
@@ -617,9 +616,9 @@ TRACE
       randvec_target_circle(&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_r);
     }
     NORM(vx, vy, vz);
-    vx *= v;
-    vy *= v;
-    vz *= v;
+    vx *= vel;
+    vy *= vel;
+    vz *= vel;
     qx = V2K*(vx_i-vx);
     qy = V2K*(vy_i-vy);
     qz = V2K*(vz_i-vz);
@@ -723,8 +722,8 @@ TRACE
     // Scale by 1.0E2 [SasView: 1/cm  ->   McStas: 1/m]
     Iq_out = model_scale*Iq_out / vol * 1.0E2;
 
-    l_1 = v*t1;
-    p *= l_full*solid_angle/(4*PI)*Iq_out*exp(-my_a_v*(l+l_1)/v);"""
+    l_1 = vel*t1;
+    p *= l_full*solid_angle/(4*PI)*Iq_out*exp(-my_a_v*(l+l_1)/vel);"""
 
                 # Save functions
                 content_func[ftype] += final_content
@@ -768,7 +767,7 @@ def generate_tests():
             lines = fcode.readlines()
             total_content = "\n".join(lines)
             _funcs, names = search_functions(total_content)
-            params, angles, metadata = get_params(MODELS[i])
+            params, angles, metadata, angle_meta = get_params(MODELS[i])
 
             found_funcs = [namesi for namesi in names if namesi != ""]
 
@@ -784,29 +783,33 @@ def generate_tests():
                 for (val, name), meta in zip(params, metadata):
                     if MODELS[i] == "elliptical_cylinder" and name == "axis_ratio":
                         name = "r_ratio"
+                    # sasmodels vector name[n] -> McCode vector name
+                    vec = "[" in name
+                    name = name.split("[")[0]
                     content_func[ftype] += f"* {name}: ({meta[0]}) {meta[1]}.\n"
-                    if "[" in name:
+                    if vec:
                         content2 += f"      vector {name}=" + "{" + f"{val}" + "},\n"
                     else:
                         content2 += f"      {name}={val},\n"
                     func_param_str += f"{name}={name}, "
 
-                    # include polidispersity
+                    # include polidispersity, not for vectors
                     for pd_par in ["rg", "length", "thick", "radius"]:
-                        if pd_par in name:
+                        if pd_par in name and not vec:
                             pd_pars.append(name)
-                            pd_def += f"* pd_{name}: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.\n"
+                            pd_def += f"* pd_{name}: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.\n"
                             pd_init += f"      pd_{name}=0.0,\n"
                             pd_args += f"pd_{name}=pd_{name}, "
 
                 content2 += "\n"
                 pd_angles = []
                 if ftype in ["Iqac", "Iqabc"]:
-                    for angle, name in zip(angles, ["theta", "phi", "Psi"]):
+                    for angle, name, meta in zip(angles, ["theta", "phi", "Psi"], angle_meta):
+                        content_func[ftype] += f"* {name}: ({meta[0]}) {meta[1]}.\n"
                         content2 += f"      {name}={angle},\n"
                         func_param_str += f"{name}={name}, "
                         pd_angles.append(name)
-                        pd_def += f"* pd_{name}: [] (0,360) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.\n"
+                        pd_def += f"* pd_{name}: [] (0,360) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.\n"
                         pd_init += f"      pd_{name}=0.0,\n"
                         pd_args += f"pd_{name}=pd_{name}, "
 
@@ -954,10 +957,21 @@ END\n"""
                 )
 
 
+def format_comps():
+    """Format the C code of the generated comps with mccode-clangformat."""
+    tool = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "..", "..", "devel", "bin", "mccode-clangformat")
+    subprocess.run([sys.executable, tool, "--repo", "indiv_comps"], check=True)
+    for fname in os.listdir("indiv_comps"):
+        if fname.endswith(".orig"):
+            os.remove(os.path.join("indiv_comps", fname))
+
+
 def main():
     _model_status = generate_mcstas_models()
     print(_model_status)
     generate_indiv_files()
+    format_comps()
     generate_tests()
 
 

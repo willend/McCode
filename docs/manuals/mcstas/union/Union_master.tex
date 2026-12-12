@@ -9,7 +9,7 @@ Master component for Union components that performs the overall simulation
 \end{itemize}
 
 \subsection*{Description}
-Part of the Union components, a set of components that work together and thus sperates geometry and physics within McStas. The use of this component requires other components to be used.
+Part of the Union components, a set of components that work together and thus separates geometry and physics within McStas. The use of this component requires other components to be used.
 
 1) One specifies a number of processes using process components 2) These are gathered into material definitions using Union\_make\_material 3) Geometries are placed using Union\_box/cylinder/sphere, assigned a material 4) This master component placed after all of the above
 
@@ -18,6 +18,8 @@ Only in step 4 will any simulation happen, and per default all geometries define
 There is a dedicated manual available for the Union\_components
 
 Algorithm: Described elsewhere
+
+The live particle is kept in master coordinates. Process callbacks receive it in the process frame. Cross-section queries may only advance the RNG state; scattering may also update velocity and weight. Surface callbacks receive the master-frame particle and may update velocity, weight and spin. Loggers receive const before/after particles, absorption loggers a const event particle with its full pre-attenuation weight plus a separate absorbed weight, and conditionals a const final particle, all in master coordinates. With a magnetic field, the absorption event carries the spin precessed to the logged position. Sampling an absorption event does not change the live ray. With safe\_mode=1, a process or surface callback that changes any other standard particle field stops the simulation with an error. Instrument USERVARS, JUMP state, shared process storage and pointer targets are not checked.
 
 \subsection*{Input parameters}
 Parameters in \textbf{boldface} are required; the others are optional.
@@ -29,15 +31,17 @@ Parameters in \textbf{boldface} are required; the others are optional.
 \endhead
 enable\_refraction & 0/1 & Toggles refraction effects, simulated for all materials that have refraction parameters set & 1 \\
 enable\_reflection & 0/1 & Toggles reflection effects, simulated for all materials that have refraction parameters set & 1 \\
-verbal & 0/1 & Toogles printing information loaded during initialize & 0 \\
-list\_verbal & 0/1 & Toogles information of all internal lists in intersection network & 0 \\
-finally\_verbal & 0/1 & Toogles information about cleanup performed in finally section & 0 \\
+verbal & 0/1 & Toggles printing information loaded during initialize & 0 \\
+list\_verbal & 0/1 & Toggles information of all internal lists in intersection network & 0 \\
+finally\_verbal & 0/1 & Toggles information about cleanup performed in finally section & 0 \\
 allow\_inside\_start & 0/1 & Set to 1 if rays are expected to start inside a volume in this master & 0 \\
 enable\_tagging & 0/1 & Enable tagging of ray history (geometry, scattering process) & 0 \\
 history\_limit & 1 & Limit the number of unique histories that are saved & 300000 \\
 enable\_conditionals & 0/1 & Use conditionals with this master & 1 \\
 inherit\_number\_of\_scattering\_events & 0/1 & Inherit the number of scattering events from last master & 0 \\
+safe\_mode & 0/1 & Exit with an error if a process or surface callback changes a particle field it may not change & 0 \\
 weight\_ratio\_limit & 1 & Limit on the ratio between initial weight and current, ray absorbed if ratio becomes lower than limit & 1e-90 \\
+display\_mode & 0/1/2 & Volume display in mcdisplay: 0 follows --trace, 1 forces lines, 2 polyhedra (only with --trace=2, --trace=1 always gives lines) & 0 \\
 init & string & Deprecated and unused. Accepted so that instruments written for McStas/McXtrace 3.8.7 and earlier, which name the Union\_init component here, still compile. & "" \\
 \bottomrule
 \end{longtable}

@@ -5,7 +5,7 @@
 *
 * %Identification
 * Written by: Erik B Knudsen (erkn@fysik.dtu.dk)
-* Date: Current Date
+* Date: Oct 2009
 * Origin: DTU Physics 
 * Release: McStas
 * Version: 2.4
@@ -16,9 +16,9 @@
 * %Description
 * Simply test the ideal spin flippers function
 *
-* Example: mcrun test.instr <parameters=values>
+* Example: mcrun test.instr [parameters=values]
 *
-* %Example: Detector: pm1_I=-1
+* %Test: Detector: pm1_I=-1
 *
 * %Parameters
 * SX: [ ] x-component of initial polarization

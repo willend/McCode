@@ -16,7 +16,7 @@
 * The Incoherent component is here used with a description file. The shape may be scaled
 * forcing the size of the bounding box.
 *
-* %Example: geometry="socket.off" Detector: monitor_I=0.0150169
+* %Test: geometry="socket.off" Detector: monitor_I=0.0150169
 *
 * %Parameters
 * geometry: [string]  Name of the OFF file describing the sample shape
@@ -47,7 +47,8 @@ COMPONENT monitor = Monitor_nD(xwidth=1,yheight=1,options="x y, all bins=300")
 
 EXTEND
 %{
-	if(SCATTERED) ABSORB;
+  if (SCATTERED)
+    ABSORB;
 %}
 
 END

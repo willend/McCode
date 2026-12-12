@@ -16,15 +16,18 @@
 * %Description
 *
 *  This component models a guide with four side walls.
-*  As user you can controll the properties of every wall separatly. All togther you have up to 
+*  As user you can control the properties of every wall separately. All together you have up to 
 *  8 walls: 4 inner walls and 4 outer walls.
 * 
 *  Every single wall can have a elliptic, parabolic or straight shape.
 *  All four sides of the guide are independent from each other.
-*  In the elliptic case the side wall shape follows the equation x^2/b^2+(z+z0)^2/a^2=1
+*  In the elliptic case the side wall shape follows the equation
+* <div class="latex">
+*   $\frac{x^2}{b^2} + \frac{(z+z_0)^2}{a^2} = 1$
+* </div>
 *  (the center of the ellipse is located at (0,-z0)).
-*  In the parabolic case the side wall shape follows the equation z=b-ax^2;mc
-*  In the straight case the side wall shape follows the equation z=l/(w2-w1)*x-w1.
+*  In the parabolic case the side wall shape follows the equation <span class="latex">$z = b - a x^2$</span>.
+*  In the straight case the side wall shape follows the equation <span class="latex">$z = \frac{l}{w_2-w_1}x - w_1$</span>.
 *
 *  The shape selection is done by the focal points. The focal points are located at the 
 *  z-axis and are defined by their distance to the entrance or exit window of the guide
@@ -38,18 +41,18 @@
 *  focal length is zero the guide will be a focusing devise.
 *  If the exit focal length is zero it will be defocusing devise.
 *
-*  If both focals are non zero the shape of the wall will be elliptic (only the entrance width 
+*  If both focal lengths are non zero the shape of the wall will be elliptic (only the entrance width 
 *  given in the beginning is recognized; exit width will be calculated). 
 *
 *  Notice: 1.)The focal points are in general located outside the guide (positive focal lengths).
 *             Focal points inside the guide need to have negative focal lengths.
 *          2.)The exit width parameters (w2r, w2l, h2u,h2d) are only taken into account if the 
-*             walls have a linear shape. In the ellitic or parabolic case they will be ignored.
+*             walls have a linear shape. In the elliptic or parabolic case they will be ignored.
 *
-*  For the inner channel: the outer side of each wall is calculated by the component in depentence 
+*  For the inner channel: the outer side of each wall is calculated by the component in dependence 
 *  of the wallthickness and the shape of the inner side.
 *
-*  Each of walls can have a own indepenting reflecting layer (defined by an input file) 
+*  Each of walls can have a own independent reflecting layer (defined by an input file) 
 *  or it can be a absorber or it can be transparent.
 *
 *  The reflectivity properties can be given by an input file (Format [q(Angs-1) R(0-1)]) or by 
@@ -58,7 +61,7 @@
 * %BUGS
 * This component does not work with gravitation on.
 *
-* This component does not work correctly in GROUP-modus.
+* This component does not work correctly in GROUP mode.
 *
 * %P
 * INPUT PARAMETERS:
@@ -119,17 +122,17 @@
 * louthu   [m]    upper vertical wall: distance of 2nd focal point
 *                 and guide exit (DEFAULT = 0)
 *
-* RIreflect: (str)  Name of relfectivity file for the right inner wall.
-*                   Format [q(Angs-1) R(0-1)]  (DEFAULT : no file)
+* RIreflect: [str]  Name of reflectivity file for the right inner wall.
+*                   File columns [q(Angs-1) R(0-1)]  (DEFAULT : no file)
 *
-* LIreflect: (str)  Name of relfectivity file for the left inner wall.
-*                   Format [q(Angs-1) R(0-1)]   (DEFAULT : no file)
+* LIreflect: [str]  Name of reflectivity file for the left inner wall.
+*                   File columns [q(Angs-1) R(0-1)]   (DEFAULT : no file)
 * 
-* DIreflect: (str)  Name of relfectivity file for the bottom inner wall.
-*                   Format [q(Angs-1) R(0-1)] (DEFAULT : no file)
+* DIreflect: [str]  Name of reflectivity file for the bottom inner wall.
+*                   File columns [q(Angs-1) R(0-1)] (DEFAULT : no file)
 *
-* UIreflect: (str)  Name of relfectivity file for the top inner wall. 
-*                   Format [q(Angs-1) R(0-1)]    (DEFAULT : no file)
+* UIreflect: [str]  Name of reflectivity file for the top inner wall. 
+*                   File columns [q(Angs-1) R(0-1)]    (DEFAULT : no file)
 *
 * Qcxr:    [AA^-1] Critical scattering vector for right vertical
 *                 inner wall (DEFAULT = 0.0217)
@@ -197,17 +200,17 @@
 *
 *   THE OUTER WALLS OF THE INLAY ARE DEFINED BY: 
 *
-* ROreflect: (str)  Name of relfectivity file for the right outer wall.
-*                   Format [q(Angs-1) R(0-1)]  (DEFAULT : no file)
+* ROreflect: [str]  Name of reflectivity file for the right outer wall.
+*                   File columns [q(Angs-1) R(0-1)]  (DEFAULT : no file)
 *
-* LOreflect: (str)  Name of relfectivity file for the left outer wall.
-*                   Format [q(Angs-1) R(0-1)]   (DEFAULT : no file)
+* LOreflect: [str]  Name of reflectivity file for the left outer wall.
+*                   File columns [q(Angs-1) R(0-1)]   (DEFAULT : no file)
 * 
-* DOreflect: (str)  Name of relfectivity file for the bottom outer wall.
-*                   Format [q(Angs-1) R(0-1)] (DEFAULT : no file)
+* DOreflect: [str]  Name of reflectivity file for the bottom outer wall.
+*                   File columns [q(Angs-1) R(0-1)] (DEFAULT : no file)
 *
-* UOreflect: (str)  Name of relfectivity file for the top outer wall.
-*                   Format [q(Angs-1) R(0-1)]    (DEFAULT : no file)
+* UOreflect: [str]  Name of reflectivity file for the top outer wall.
+*                   File columns [q(Angs-1) R(0-1)]    (DEFAULT : no file)
 *
 * QcxrOW:    [AA^-1] Critical scattering vector for right vertical
 *                   outer wall (DEFAULT = 0.0217)
@@ -293,6 +296,7 @@ SETTING PARAMETERS (string RIreflect=0, string LIreflect=0, string UIreflect=0, 
 SHARE
 %{	
   %include "read_table-lib"
+  %include "ref-lib"
 
   void
   TEST_INPUT (char name[20], char compname[256]) {
@@ -890,42 +894,66 @@ INITIALIZE
 
   if (RIreflect && strlen (RIreflect)) {
     if (Table_Read (&riTable, RIreflect, 1) <= 0) /* read 1st block data from file into pTable */
-      exit (fprintf (stderr, "right inner Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, RIreflect));
+    {
+      fprintf (stderr, "right inner Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, RIreflect);
+      exit (-1);
+    }
   }
 
   if (LIreflect && strlen (LIreflect)) {
     if (Table_Read (&liTable, LIreflect, 1) <= 0) /* read 1st block data from file into pTable */
-      exit (fprintf (stderr, "left inner Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, LIreflect));
+    {
+      fprintf (stderr, "left inner Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, LIreflect);
+      exit (-1);
+    }
   }
 
   if (UIreflect && strlen (UIreflect)) {
     if (Table_Read (&uiTable, UIreflect, 1) <= 0) /* read 1st block data from file into pTable */
-      exit (fprintf (stderr, "top inner Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, UIreflect));
+    {
+      fprintf (stderr, "top inner Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, UIreflect);
+      exit (-1);
+    }
   }
 
   if (DIreflect && strlen (DIreflect)) {
     if (Table_Read (&diTable, DIreflect, 1) <= 0) /* read 1st block data from file into pTable */
-      exit (fprintf (stderr, "botton inner Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, DIreflect));
+    {
+      fprintf (stderr, "botton inner Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, DIreflect);
+      exit (-1);
+    }
   }
 
   if (ROreflect && strlen (ROreflect)) {
     if (Table_Read (&roTable, ROreflect, 1) <= 0) /* read 1st block data from file into pTable */
-      exit (fprintf (stderr, "right outer Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, ROreflect));
+    {
+      fprintf (stderr, "right outer Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, ROreflect);
+      exit (-1);
+    }
   }
 
   if (LOreflect && strlen (LOreflect)) {
     if (Table_Read (&loTable, LOreflect, 1) <= 0) /* read 1st block data from file into pTable */
-      exit (fprintf (stderr, "left outer Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, LOreflect));
+    {
+      fprintf (stderr, "left outer Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, LOreflect);
+      exit (-1);
+    }
   }
 
   if (UOreflect && strlen (UOreflect)) {
     if (Table_Read (&uoTable, UOreflect, 1) <= 0) /* read 1st block data from file into pTable */
-      exit (fprintf (stderr, "top outer Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, UOreflect));
+    {
+      fprintf (stderr, "top outer Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, UOreflect);
+      exit (-1);
+    }
   }
 
   if (DOreflect && strlen (DOreflect)) {
     if (Table_Read (&doTable, DOreflect, 1) <= 0) /* read 1st block data from file into pTable */
-      exit (fprintf (stderr, "botton outer Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, DOreflect));
+    {
+      fprintf (stderr, "botton outer Wall: %s: can not read file %s\n", NAME_CURRENT_COMP, DOreflect);
+      exit (-1);
+    }
   }
 
   if (w1r < 0)
@@ -1250,6 +1278,7 @@ TRACE
 
   do {                 /* start the propagation loop inside the guide */
     t1 = (l - z) / vz; /* needed time to pass the guide (or rest of the guide without any interaction)*/
+    i = 1;             /* no wall hit unless one is found below */
 
     if (loutwr == 0 && linwr == 0) {
       TIME_LINEAR (t1, w1r, w2r, l, x, z, vx, vz, w1rwt, &t2w1r, &t2w1rwt);
@@ -1369,10 +1398,6 @@ TRACE
     }
 
     /* which wall is hit first? which geometry? */
-
-    if (t1 < t2w1r && t1 < t2w1l && t1 < t2h1u && t1 < t2h1d && t1 < t2w1rwt && t1 < t2w1lwt && t1 < t2h1uwt && t1 < t2h1dwt) {
-      i = 1;
-    }
 
     /* neutron interacts with the INNER elliptic right wall and this wall is NOT transparent*/
 
@@ -1627,7 +1652,6 @@ TRACE
       vx -= pf * nx / n2;
       vz -= pf * nz / n2;
       q = V2Q * sqrt ((vxin - vx) * (vxin - vx) + (vyin - vy) * (vyin - vy) + (vzin - vz) * (vzin - vz));
-      SCATTER;
       break;
 
     case 6:
@@ -1988,117 +2012,108 @@ TRACE
 
     if (((i == 2) || (i == 3) || (i == 4))) { /* calculating the the probability that the neutron is reflected at the RIGHT INNER wall*/
       if (RIreflect && strlen (RIreflect)) {
-        p = Table_Value (riTable, q, 1);
+        p *= Table_Value (riTable, q, 1);
       } else {
-        if (mxr > 0 && q > Qcxr) {
-          double arg = (q - mxr * Qcxr) / Wxr;
-          if (arg < 10) {
-            p *= 0.5 * (1.0 - tanh (arg)) * (1.0 - alphaxr * (q - Qcxr));
-          } else
-            ABSORB;
-        }
+        double par[5] = { R0, Qcxr, alphaxr, mxr, Wxr };
+        double B;
+        StdReflecFunc (q, par, &B);
+        if (B <= 0)
+          ABSORB;
+        p *= B;
       }
     }
 
     if (((i == 22) || (i == 23) || (i == 24))) { /* calculating the the probability that the neutron is reflected at the RIGHT OUTER wall*/
       if (ROreflect && strlen (ROreflect)) {
-        p = Table_Value (roTable, q, 1);
+        p *= Table_Value (roTable, q, 1);
       } else {
-        if (mxrOW > 0 && q > QcxrOW) {
-          double arg = (q - mxrOW * QcxrOW) / WxrOW;
-          if (arg < 10) {
-            p *= 0.5 * (1.0 - tanh (arg)) * (1.0 - alphaxrOW * (q - QcxrOW));
-          } else
-            ABSORB;
-        }
+        double par[5] = { R0, QcxrOW, alphaxrOW, mxrOW, WxrOW };
+        double B;
+        StdReflecFunc (q, par, &B);
+        if (B <= 0)
+          ABSORB;
+        p *= B;
       }
     }
 
     if (((i == 5) || (i == 6) || (i == 7))) { /* calculating the the probability that the neutron is reflected at the LEFT INNER wall*/
       if (LIreflect && strlen (LIreflect)) {
-        p = Table_Value (liTable, q, 1);
+        p *= Table_Value (liTable, q, 1);
       } else {
-        if (mxl > 0 && q > Qcxl) {
-          double arg = (q - mxl * Qcxl) / Wxl;
-          if (arg < 10) {
-            p *= 0.5 * (1.0 - tanh (arg)) * (1.0 - alphaxl * (q - Qcxl));
-          } else
-            ABSORB;
-        }
+        double par[5] = { R0, Qcxl, alphaxl, mxl, Wxl };
+        double B;
+        StdReflecFunc (q, par, &B);
+        if (B <= 0)
+          ABSORB;
+        p *= B;
       }
     }
 
     if (((i == 25) || (i == 26) || (i == 27))) { /* calculating the the probability that the neutron is reflected at the LEFT OUTER wall*/
       if (LOreflect && strlen (LOreflect)) {
-        p = Table_Value (loTable, q, 1);
+        p *= Table_Value (loTable, q, 1);
       } else {
-        if (mxlOW > 0 && q > QcxlOW) {
-          double arg = (q - mxlOW * QcxlOW) / WxlOW;
-          if (arg < 10) {
-            p *= 0.5 * (1.0 - tanh (arg)) * (1.0 - alphaxlOW * (q - QcxlOW));
-          } else
-            ABSORB;
-        }
+        double par[5] = { R0, QcxlOW, alphaxlOW, mxlOW, WxlOW };
+        double B;
+        StdReflecFunc (q, par, &B);
+        if (B <= 0)
+          ABSORB;
+        p *= B;
       }
     }
 
     if (((i == 8) || (i == 9) || (i == 10))) { /* calculating the the probability that the neutron is reflected at the TOP INNER wall*/
       if (UIreflect && strlen (UIreflect)) {
-        p = Table_Value (uiTable, q, 1);
+        p *= Table_Value (uiTable, q, 1);
       } else {
-        if (myu > 0 && q > Qcyu) {
-          double arg = (q - myu * Qcyu) / Wyu;
-          if (arg < 10) {
-            p *= 0.5 * (1.0 - tanh (arg)) * (1.0 - alphayu * (q - Qcyu));
-          } else
-            ABSORB;
-        }
+        double par[5] = { R0, Qcyu, alphayu, myu, Wyu };
+        double B;
+        StdReflecFunc (q, par, &B);
+        if (B <= 0)
+          ABSORB;
+        p *= B;
       }
     }
 
     if (((i == 28) || (i == 29) || (i == 30))) { /* calculating the the probability that the neutron is reflected at the TOP OUTER wall*/
       if (UOreflect && strlen (UOreflect)) {
-        p = Table_Value (uoTable, q, 1);
+        p *= Table_Value (uoTable, q, 1);
       } else {
-        if (myuOW > 0 && q > QcyuOW) {
-          double arg = (q - myuOW * QcyuOW) / WyuOW;
-          if (arg < 10) {
-            p *= 0.5 * (1.0 - tanh (arg)) * (1.0 - alphayuOW * (q - QcyuOW));
-          } else
-            ABSORB;
-        }
+        double par[5] = { R0, QcyuOW, alphayuOW, myuOW, WyuOW };
+        double B;
+        StdReflecFunc (q, par, &B);
+        if (B <= 0)
+          ABSORB;
+        p *= B;
       }
     }
 
     if (((i == 11) || (i == 12) || (i == 13))) { /* calculating the the probability that the neutron is reflected at the BOTTOM INNER wall*/
       if (DIreflect && strlen (DIreflect)) {
-        p = Table_Value (diTable, q, 1);
+        p *= Table_Value (diTable, q, 1);
       } else {
-        if (myd > 0 && q > Qcyd) {
-          double arg = (q - myd * Qcyd) / Wyd;
-          if (arg < 10) {
-            p *= 0.5 * (1.0 - tanh (arg)) * (1.0 - alphayd * (q - Qcyd));
-          } else
-            ABSORB;
-        }
+        double par[5] = { R0, Qcyd, alphayd, myd, Wyd };
+        double B;
+        StdReflecFunc (q, par, &B);
+        if (B <= 0)
+          ABSORB;
+        p *= B;
       }
     }
 
     if (((i == 31) || (i == 32) || (i == 33))) { /* calculating the the probability that the neutron is reflected at the BOTTOM OUTER wall*/
       if (DOreflect && strlen (DOreflect)) {
-        p = Table_Value (doTable, q, 1);
+        p *= Table_Value (doTable, q, 1);
       } else {
-        if (mydOW > 0 && q > QcydOW) {
-          double arg = (q - mydOW * QcydOW) / WydOW;
-          if (arg < 10) {
-            p *= 0.5 * (1.0 - tanh (arg)) * (1.0 - alphaydOW * (q - QcydOW));
-          } else
-            ABSORB;
-        }
+        double par[5] = { R0, QcydOW, alphaydOW, mydOW, WydOW };
+        double B;
+        StdReflecFunc (q, par, &B);
+        if (B <= 0)
+          ABSORB;
+        p *= B;
       }
     }
 
-    p *= R0;
     SCATTER;
 
   } while (z < l); /* repeat the interaction loop untill the neutron pass the end of guide */
@@ -2231,129 +2246,47 @@ MCDISPLAY
   if ((myu != -1 && myuOW != -1) || (mxr != -1 && mxrOW != -1))
     line (-w2r, h2u, l, -(w2rwt), (h2uwt), l);
 
-  for (i = 0; i < imax; i++) { /* calculation of the points for the INNER LEFT BOTTOM line */
+  for (i = 0; i < imax; i++) { /* INNER walls as polygons, one per wall and z-step */
+    double xl[2], xr[2], yu[2], yd[2];
+    int k;
+    for (k = 0; k < 2; k++) {
+      Z = (i + k) * l / imax;
+      if (linwl == 0 && loutwl == 0)
+        xl[k] = ml * Z + nl1;
+      else if (linwl != 0 && loutwl != 0)
+        xl[k] = bwl * sqrt (1 - ((Z0wl + Z) * (Z0wl + Z)) / (awl * awl));
+      else
+        xl[k] = sqrt ((Z - pbwl) / -pawl);
+      if (linwr == 0 && loutwr == 0)
+        xr[k] = mr * Z + nr1;
+      else if (linwr != 0 && loutwr != 0)
+        xr[k] = -bwr * sqrt (1 - ((Z0wr + Z) * (Z0wr + Z)) / (awr * awr));
+      else
+        xr[k] = -sqrt ((Z - pbwr) / -pawr);
+      if (linhu == 0 && louthu == 0)
+        yu[k] = mu * Z + nu1;
+      else if (linhu != 0 && louthu != 0)
+        yu[k] = bhu * sqrt (1 - ((Z0hu + Z) * (Z0hu + Z)) / (ahu * ahu));
+      else
+        yu[k] = sqrt ((Z - pbhu) / -pahu);
+      if (linhd == 0 && louthd == 0)
+        yd[k] = md * Z + nd1;
+      else if (linhd != 0 && louthd != 0)
+        yd[k] = -bhd * sqrt (1 - ((Z0hd + Z) * (Z0hd + Z)) / (ahd * ahd));
+      else
+        yd[k] = -sqrt ((Z - pbhd) / -pahd);
+    }
     Z = i * l / imax;
     Z1 = (i + 1) * l / imax;
-    if (linwl == 0 && loutwl == 0) {
-      x1 = ml * Z + nl1;
-      x2 = ml * Z1 + nl1;
-    } else {
-      if (linwl != 0 && loutwl != 0) {
-        x1 = bwl * sqrt (1 - ((Z0wl + Z) * (Z0wl + Z)) / (awl * awl));
-        x2 = bwl * sqrt (1 - ((Z0wl + Z1) * (Z0wl + Z1)) / (awl * awl));
-      } else {
-        x1 = sqrt ((Z - pbwl) / -pawl);
-        x2 = sqrt ((Z1 - pbwl) / -pawl);
-      }
-    }
-    if (linhd == 0 && louthd == 0) {
-      y1 = md * Z + nd1;
-      y2 = md * Z1 + nd1;
-    } else {
-      if (linhd != 0 && louthd != 0) {
-        y1 = -bhd * sqrt (1 - ((Z0hd + Z) * (Z0hd + Z)) / (ahd * ahd));
-        y2 = -bhd * sqrt (1 - ((Z0hd + Z1) * (Z0hd + Z1)) / (ahd * ahd));
-      } else {
-        y1 = -sqrt ((Z - pbhd) / -pahd);
-        y2 = -sqrt ((Z1 - pbhd) / -pahd);
-      }
-    }
-    if (mxl != -1 || myd != -1)
-      line ((double)x1, (double)y1, (double)Z, (double)x2, (double)y2, (double)Z1);
-  }
-
-  for (i = 0; i < imax; i++) { /* calculation of the points for the INNER RIGHT BOTTOM line */
-    Z = i * l / imax;
-    Z1 = (i + 1) * l / imax;
-    if (linwr == 0 && loutwr == 0) {
-      x1 = mr * Z + nr1;
-      x2 = mr * Z1 + nr1;
-    } else {
-      if (linwr != 0 && loutwr != 0) {
-        x1 = -bwr * sqrt (1 - ((Z0wr + Z) * (Z0wr + Z)) / (awr * awr));
-        x2 = -bwr * sqrt (1 - ((Z0wr + Z1) * (Z0wr + Z1)) / (awr * awr));
-      } else {
-        x1 = -sqrt ((Z - pbwr) / -pawr);
-        x2 = -sqrt ((Z1 - pbwr) / -pawr);
-      }
-    }
-    if (linhd == 0 && louthd == 0) {
-      y1 = md * Z + nd1;
-      y2 = md * Z1 + nd1;
-    } else {
-      if (linhd != 0 && louthd != 0) {
-        y1 = -bhd * sqrt (1 - ((Z0hd + Z) * (Z0hd + Z)) / (ahd * ahd));
-        y2 = -bhd * sqrt (1 - ((Z0hd + Z1) * (Z0hd + Z1)) / (ahd * ahd));
-      } else {
-        y1 = -sqrt ((Z - pbhd) / -pahd);
-        y2 = -sqrt ((Z1 - pbhd) / -pahd);
-      }
-    }
-    if (mxr != -1 || myd != -1)
-      line ((double)x1, (double)y1, (double)Z, (double)x2, (double)y2, (double)Z1);
-  }
-
-  for (i = 0; i < imax; i++) { /* calculation of the points for the INNER RIGHT TOP line */
-    Z = i * l / imax;
-    Z1 = (i + 1) * l / imax;
-    if (linwr == 0 && loutwr == 0) {
-      x1 = mr * Z + nr1;
-      x2 = mr * Z1 + nr1;
-    } else {
-      if (linwr != 0 && loutwr != 0) {
-        x1 = -bwr * sqrt (1 - ((Z0wr + Z) * (Z0wr + Z)) / (awr * awr));
-        x2 = -bwr * sqrt (1 - ((Z0wr + Z1) * (Z0wr + Z1)) / (awr * awr));
-      } else {
-        x1 = -sqrt ((Z - pbwr) / -pawr);
-        x2 = -sqrt ((Z1 - pbwr) / -pawr);
-      }
-    }
-    if (linhu == 0 && louthu == 0) {
-      y1 = mu * Z + nu1;
-      y2 = mu * Z1 + nu1;
-    } else {
-      if (linhu != 0 && louthu != 0) {
-        y1 = bhu * sqrt (1 - ((Z0hu + Z) * (Z0hu + Z)) / (ahu * ahu));
-        y2 = bhu * sqrt (1 - ((Z0hu + Z1) * (Z0hu + Z1)) / (ahu * ahu));
-      } else {
-        y1 = sqrt ((Z - pbhu) / -pahu);
-        y2 = sqrt ((Z1 - pbhu) / -pahu);
-      }
-    }
-    if (mxr != -1 || myu != -1)
-      line ((double)x1, (double)y1, (double)Z, (double)x2, (double)y2, (double)Z1);
-  }
-
-  for (i = 0; i < imax; i++) { /* calculation of the points for the INNER LEFT TOP line */
-    Z = i * l / imax;
-    Z1 = (i + 1) * l / imax;
-    if (linwl == 0 && loutwl == 0) {
-      x1 = ml * Z + nl1;
-      x2 = ml * Z1 + nl1;
-    } else {
-      if (linwl != 0 && loutwl != 0) {
-        x1 = bwl * sqrt (1 - ((Z0wl + Z) * (Z0wl + Z)) / (awl * awl));
-        x2 = bwl * sqrt (1 - ((Z0wl + Z1) * (Z0wl + Z1)) / (awl * awl));
-      } else {
-        x1 = sqrt ((Z - pbwl) / -pawl);
-        x2 = sqrt ((Z1 - pbwl) / -pawl);
-      }
-    }
-    if (linhu == 0 && louthu == 0) {
-      y1 = mu * Z + nu1;
-      y2 = mu * Z1 + nu1;
-    } else {
-      if (linhu != 0 && louthu != 0) {
-        y1 = bhu * sqrt (1 - ((Z0hu + Z) * (Z0hu + Z)) / (ahu * ahu));
-        y2 = bhu * sqrt (1 - ((Z0hu + Z1) * (Z0hu + Z1)) / (ahu * ahu));
-      } else {
-        y1 = sqrt ((Z - pbhu) / -pahu);
-        y2 = sqrt ((Z1 - pbhu) / -pahu);
-      }
-    }
-    if (mxl != -1 || myu != -1)
-      line ((double)x1, (double)y1, (double)Z, (double)x2, (double)y2, (double)Z1);
-  } /* END INNER LINES*/
+    if (mxl != -1)
+      polygon (4, xl[0], yd[0], Z, xl[0], yu[0], Z, xl[1], yu[1], Z1, xl[1], yd[1], Z1);
+    if (mxr != -1)
+      polygon (4, xr[0], yd[0], Z, xr[0], yu[0], Z, xr[1], yu[1], Z1, xr[1], yd[1], Z1);
+    if (myu != -1)
+      polygon (4, xl[0], yu[0], Z, xr[0], yu[0], Z, xr[1], yu[1], Z1, xl[1], yu[1], Z1);
+    if (myd != -1)
+      polygon (4, xl[0], yd[0], Z, xr[0], yd[0], Z, xr[1], yd[1], Z1, xl[1], yd[1], Z1);
+  } /* END INNER WALLS*/
 
   for (i = 0; i < imax; i++) { /* calculation of the points for the OUTER LEFT BOTTOM line */
     Z = i * l / imax;

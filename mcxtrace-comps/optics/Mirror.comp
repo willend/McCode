@@ -22,7 +22,7 @@
 * It may also be a complex polygonal geometry (OFF/PLY) by setting 'geometry'.
 *
 * Reflectivity may be specified either as a number (R0) or by means of a material datafile.
-* The material datafile may be specified as a coating or as relfectivity - either parameterized by q or E,theta.
+* The material datafile may be specified as a coating or as reflectivity - either parameterized by q or E,theta.
 * If the datafile is identified as a coating recipe, an ab-initio reflectivity calculation is triggered.
 *
 * Example: Mirror(xwidth=5e-2, zdepth=2e-1, R0=1, coating="B4C.dat")
@@ -164,15 +164,9 @@ MCDISPLAY
   if (shape == ANY) { /* OFF file */
     off_display (offdata);
   } else if (yheight) {
-    line (0, -yheight / 2.0, -zdepth / 2.0, 0, yheight / 2.0, -zdepth / 2.0);
-    line (0, -yheight / 2.0, zdepth / 2.0, 0, yheight / 2.0, zdepth / 2.0);
-    line (0, -yheight / 2.0, -zdepth / 2.0, 0, -yheight / 2.0, zdepth / 2.0);
-    line (0, yheight / 2.0, -zdepth / 2.0, 0, yheight / 2.0, zdepth / 2.0);
+    polygon (4, 0.0, -yheight / 2.0, -zdepth / 2.0, 0.0, yheight / 2.0, -zdepth / 2.0, 0.0, yheight / 2.0, zdepth / 2.0, 0.0, -yheight / 2.0, zdepth / 2.0);
   } else {
-    line (-xwidth / 2.0, 0, -zdepth / 2.0, xwidth / 2.0, 0, -zdepth / 2.0);
-    line (-xwidth / 2.0, 0, zdepth / 2.0, xwidth / 2.0, 0, zdepth / 2.0);
-    line (-xwidth / 2.0, 0, -zdepth / 2.0, -xwidth / 2.0, 0, zdepth / 2.0);
-    line (xwidth / 2.0, 0, -zdepth / 2.0, xwidth / 2.0, 0, zdepth / 2.0);
+    polygon (4, -xwidth / 2.0, 0.0, -zdepth / 2.0, xwidth / 2.0, 0.0, -zdepth / 2.0, xwidth / 2.0, 0.0, zdepth / 2.0, -xwidth / 2.0, 0.0, zdepth / 2.0);
   }
 %}
 

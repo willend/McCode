@@ -42,7 +42,7 @@
 * DetectorRadius: [m]                Radius of the detector (for focusing the scattered neutrons).
 * qMin: [AA^-1]                      Lowest q-value, for which a point is generated in the scattering profile
 * qMax: [AA^-1]                      Highest q-value, for which a point is generated in the scattering profile
-* NumberOfQBins: []		               Number of points generated in inital scattering profile.
+* NumberOfQBins: []		               Number of points generated in initial scattering profile.
 *
 * %E
 *******************************************************************************/
@@ -59,13 +59,12 @@ SETTING PARAMETERS (int NumberOfQBins = 200,
 	xwidth, yheight, zdepth, SampleToDetectorDistance, DetectorRadius, qMin = 0.001, qMax = 1.0 )
 
 
-DEPENDENCY " @GSLFLAGS@ "
-NOACC
 
 SHARE
 %{
   #ifndef NANODISCS
   #define NANODISCS
+  %include "sans_J1.h"
   %include "nanodiscs.h"
   #endif
 %}

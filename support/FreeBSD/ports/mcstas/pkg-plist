@@ -35,8 +35,6 @@ mcstas/%%PORTVERSION%%/share/interpolation/nearest/kdtree.h
 mcstas/%%PORTVERSION%%/share/interpolation/nearest/vertex.h
 mcstas/%%PORTVERSION%%/share/interpolation/resample.c
 mcstas/%%PORTVERSION%%/share/interpolation/resample.h
-mcstas/%%PORTVERSION%%/share/intersection.c
-mcstas/%%PORTVERSION%%/share/intersection.h
 mcstas/%%PORTVERSION%%/share/mccode-r.c
 mcstas/%%PORTVERSION%%/share/mccode-r.h
 mcstas/%%PORTVERSION%%/share/mcstas-r.c
@@ -56,8 +54,6 @@ mcstas/%%PORTVERSION%%/share/read_table-lib.c
 mcstas/%%PORTVERSION%%/share/read_table-lib.h
 mcstas/%%PORTVERSION%%/share/ref-lib.c
 mcstas/%%PORTVERSION%%/share/ref-lib.h
-mcstas/%%PORTVERSION%%/share/vitess-lib.c
-mcstas/%%PORTVERSION%%/share/vitess-lib.h
 @dir mcstas/%%PORTVERSION%%/bin
 @dir mcstas/%%PORTVERSION%%/data
 @dir mcstas/%%PORTVERSION%%/doc/man/man1

@@ -18,13 +18,13 @@
 * Documentation and results of the .instr here: https://gitlab.synchrotron-soleil.fr/grades/beamlines/-/tree/main/glitches
 * A jupyter notebook will soon be available regrouping everything.
 * You may scan like so for example:
-* %Scan: mxrun SSRL_bl_11_2_white_src.instr -N31 Etohit=6900,7500 detuning_percentage=40 -n1e7 Detector: EnergyMonitor_first_I={
+* %TestScan: mxrun SSRL_bl_11_2_white_src.instr -N31 Etohit=6900,7500 detuning_percentage=40 -n1e7 Detector: EnergyMonitor_first_I={
 *   7.76648e+08,7.00468e+08,5.4798e+08,4.99356e+08,5.83372e+08,1.43056e+09,1.8697e+09,1.67391e+09,
 *   1.1819e+09,1.17907e+09,1.41455e+09,1.77964e+09,1.74873e+09,1.62426e+09,1.66217e+09,1.47739e+09,
 *   1.51503e+09,1.37426e+09,1.42738e+09,1.25464e+09,1.37414e+09,1.36235e+09,1.30217e+09,6.18817e+08,
 *   1.18021e+09,1.08398e+09,1.20147e+09,1.14165e+09,1.16105e+09,1.14638e+09,1.14533e+09 }
 *
-* %Example: Etohit=6900 Detector: EnergyMonitor_first_I=3.74674e+09
+* %Test: Etohit=6900 Detector: EnergyMonitor_first_I=3.74674e+09
 *
 * %Parameters
 * Etohit: [eV.] Energy used to calculate the bragg angle the monochromator is put at. This is the energy we select.
@@ -43,22 +43,22 @@ DEFINE INSTRUMENT SSRL_bl_11_2_white_src(Etohit=6900,h=2,k=2,l=0,fwhm=0.1,detuni
 
 DECLARE
 %{
-    double calculated_angle;
-    double n;
-    double theta_detuning;    
+  double calculated_angle;
+  double n;
+  double theta_detuning;
 %}
 
 INITIALIZE
 %{
-    n = h*h + k*k + l*l;
-    fprintf(stdout,"n %g \n", n);
-    calculated_angle=RAD2DEG*asin(12398.4198*sqrt(n)/(2*5.43096*Etohit));
-    fprintf(stdout,"Energy eV %g / Angle deg %g \n", Etohit, calculated_angle);
-       
-    //the fwhm is 0.1 degrees by default, the value for the for 6900-7500 eV range. For other ranges find it by doing a scan with the detuning_rockingcurve parameter.
-    theta_detuning=(detuning_percentage/100)*fwhm;
-    fprintf(stdout,"theta_detuning degrees %g \n", theta_detuning);
-      
+  n = h * h + k * k + l * l;
+  fprintf (stdout, "n %g \n", n);
+  calculated_angle = RAD2DEG * asin (12398.4198 * sqrt (n) / (2 * 5.43096 * Etohit));
+  fprintf (stdout, "Energy eV %g / Angle deg %g \n", Etohit, calculated_angle);
+
+  // the fwhm is 0.1 degrees by default, the value for the for 6900-7500 eV range. For other ranges find it by doing a scan with the detuning_rockingcurve
+  // parameter.
+  theta_detuning = (detuning_percentage / 100) * fwhm;
+  fprintf (stdout, "theta_detuning degrees %g \n", theta_detuning);
 %}
 
 TRACE

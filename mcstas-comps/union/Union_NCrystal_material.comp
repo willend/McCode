@@ -32,6 +32,8 @@
 * href="https://github.com/mctools/ncrystal/wiki/About">About</a> for more
 * details.
 *
+* Component: Union_NCrystal_material
+*
 * %I
 * Written by: Mads Bertelsen
 * Date: 2026-09-28
@@ -100,15 +102,15 @@ SHARE
   manual_linking_function (char* name, char* input_string) {
     char* token;
     int return_integer = 0;
-    char local_string[124];
+    char* local_string = strdup (input_string);
 
-    strcpy (local_string, input_string);
     token = strtok (local_string, ",");
     while (token != NULL) {
       if (strcmp (token, name) == 0)
         return_integer = 1;
       token = strtok (NULL, ",");
     }
+    free (local_string);
     return return_integer;
   }
   #endif
@@ -143,7 +145,6 @@ INITIALIZE
   }
   ncrystal_union_check_version (NAME_CURRENT_COMP);
   ncrystal_union_setup_conversion (&NCrystal_storage.ncrystal_convfact_vsq2ekin, &NCrystal_storage.ncrystal_convfact_ekin2vsq);
-  ncrystal_union_setup_rng ();
   mccode_setup_ncrystal_search_paths ();
 
   ncrystal_info_t info = ncrystal_create_info (cfg);
@@ -205,7 +206,6 @@ FINALLY
 %{
   ncrystal_unref (&params.scat);
   ncrystal_invalidate (&params.proc_scat);
-  free (this_material.p_scattering_array);
   union_release (NAME_CURRENT_COMP);
 %}
 

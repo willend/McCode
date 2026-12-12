@@ -1,7 +1,7 @@
 name: mcstas-conda-testsuite
 on:
   schedule:
-    - cron: '00 02 * * *'  # 02:00 every day
+    - cron: '15 20 * * *'  # 20:15 every day
 
   workflow_dispatch:
     inputs:
@@ -16,6 +16,9 @@ on:
 
 # The mcviewtest comparison is off by default (schedule); request it via the
 # "comparison" tickbox when running the workflow manually
+permissions:
+  contents: read
+
 jobs:
   build:
     strategy:
@@ -41,7 +44,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
         path: src
 
@@ -78,6 +81,16 @@ jobs:
       run: |
            ./src/devel/bin/mccode-build-conda -m mcstas -s $PWD/src -b $PWD/build_mcstas
 
+    # Azure-hosted Ubuntu mirror reported slow; use the main archive for apt.
+    # Unverified: compare run times before keeping.
+    - name: Bypass slow Azure Ubuntu mirror
+      if: matrix.method == 'debian'
+      run: |
+           sudo grep -rl 'azure.archive.ubuntu.com' \
+             /etc/apt/sources.list /etc/apt/sources.list.d \
+             --include='*.list' --include='*.sources' 2>/dev/null |
+             xargs -r sudo sed -i 's|azure.archive.ubuntu.com|archive.ubuntu.com|g'
+
     - name: Build and install mccode.org-style .deb packages (debian)
       id: mcstas-install-debian
       if: matrix.method == 'debian'
@@ -85,8 +98,9 @@ jobs:
            set -e
            set -u
            set -x
-           # mccode.org apt repo, as for users: provides mcpl, ncrystal and cif2hkl (>= 1.5.1)
-           sudo curl -fsSLo /etc/apt/sources.list.d/mccode.sources https://packages.mccode.org/debian/mccode.sources
+           # McCode apt repo (https://mccode-dev.github.io/debian/), as for users: provides mcpl, ncrystal and cif2hkl (>= 1.5.1)
+           sudo curl -fsSLo /usr/share/keyrings/mccode-apt.gpg https://mccode-dev.github.io/debian/mccode-apt.gpg
+           sudo curl -fsSLo /etc/apt/sources.list.d/mccode.sources https://mccode-dev.github.io/debian/mccode.sources
            sudo apt-get update
            # Build dependencies, as in dependency-scripts/getdeps_debian (minus LaTeX/equivs:
            # the manuals package and the suite metapackage are not needed for testing)
@@ -162,6 +176,17 @@ jobs:
                sed -i.bak 's+mpirun+mpirun\ -mca\ regx\ naive\ --verbose\ --mca\ btl_tcp_if_include\ lo0+g' ${CONDA_PREFIX}/share/mcstas/tools/Python/mccodelib/mccode_config.json
            fi
 
+    # Shared MCPL inputs, restored from GitHub cache
+    - name: Cache MCPL input files
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/mccode/mcpl
+        key: mcpl-S2_filtered-v1
+
+    # No-op on a cache hit; fetches only when the cache misses (same helper the instrument falls back to)
+    - name: Fetch MCPL input files
+      run: python src/mcstas-comps/examples/ESS/ESS_butterfly_MCPL_test/fetch_mcpl.py S2_filtered.mcpl.gz https://public.esss.dk/users/willend/MCPL/filtered/S2_filtered.mcpl.gz
+
     - name: Test suite, up to 2-core MPI
       id: test-suite
       run: |
@@ -188,7 +213,7 @@ jobs:
              test "$(command -v mctest)" == "/usr/bin/mctest"
            fi
            # Run the test with 2 core mpi
-           ${MCTEST_EXECUTABLE} --verbose ${MCTEST_JOBS} --nsigma 5 --testdir $PWD --suffix ${{ matrix.cogen }}_${{ matrix.os }}_${{ matrix.mpi }}${{ matrix.method == 'debian' && '_debian' || '' }} --mpi=${{ matrix.nmpi }} --uid=${MYWORKERID}
+           ${MCTEST_EXECUTABLE} --verbose ${MCTEST_JOBS} --nsigma 5 --nohtml --displayncount 0 --testdir $PWD --suffix ${{ matrix.cogen }}_${{ matrix.os }}_${{ matrix.mpi }}${{ matrix.method == 'debian' && '_debian' || '' }} --mpi=${{ matrix.nmpi }} --uid=${MYWORKERID}
     - name: 'Tar output files'
       id: tar-package
       if: always()
@@ -198,11 +223,13 @@ jobs:
            set -x
            # Clear out binaries from sim dir and tar up artifact
            ls | grep run_ | xargs -n1 ./src/devel/bin/mccode-simdir-cleanfiles -d 
+           # Nothing reads MCPL output, drop it
+           find run_test-suite \( -name '*.mcpl' -o -name '*.mcpl.gz' \) -delete
            tar cvfz mcstas-${{ matrix.cogen }}.${{ matrix.os }}.${{ matrix.mpi }}${{ matrix.method == 'debian' && '.debian' || '' }}.conda-testsuite_output.tgz run_test-suite
 
     - name: 'Upload Artifact'
       id: tar-upload
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       if: always()
       with:
         name: mcstas-artefacts-${{ matrix.os }}.${{ matrix.cogen }}.${{ matrix.mpi }}${{ matrix.method == 'debian' && '.debian' || '' }}.conda-testsuite
@@ -226,7 +253,7 @@ jobs:
 
     - name: 'Upload failed-test logs'
       id: failedlogs-upload
-      uses: actions/upload-artifact@v6
+      uses: actions/upload-artifact@v7
       if: always()
       with:
         name: mcstas-failedlogs-${{ matrix.os }}.${{ matrix.cogen }}.${{ matrix.mpi }}${{ matrix.method == 'debian' && '.debian' || '' }}.conda-testsuite
@@ -239,11 +266,8 @@ jobs:
       with:
         limit-access-to-actor: true
 
-  compare:
-    name: mcstas-conda-testsuite-comparison
-    needs: build
-    # Only when requested (manual runs with the "comparison" tickbox)
-    if: always() && inputs.comparison
+  lint:
+    name: mcstas-conda-testsuite-lint
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -251,7 +275,65 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
+      with:
+        path: src
+
+    - name: Get conda dependency list
+      run: ./src/devel/bin/mccode-create-conda-yml -m mcstas -n mcstas -o dependencies.yml
+
+    - uses: mamba-org/setup-micromamba@v3
+      with:
+        environment-name: mcstas
+        environment-file: dependencies.yml
+
+    - name: Configure build and install mcstas
+      run: ./src/devel/bin/mccode-build-conda -m mcstas -s $PWD/src -b $PWD/build_mcstas
+
+    - name: Lint all instruments
+      run: |
+           set -o pipefail
+           mkdir run_lint && cd run_lint
+           mctest --verbose --lint -j auto --testdir $PWD 2>&1 | tee lint.log
+
+    - name: Lint summary
+      if: always()
+      run: |
+           cd run_lint
+           # one line per instrument: warnings, lines of linter output, name
+           sed -nE 's/^([^ ]+) +: +Linter only, ([0-9]+) warnings, ([0-9]+) lines.*/\2 \3 \1/p' lint.log | sort -k1,1nr -k3 > lint_summary.txt
+           awk '{n++; w+=$1; if (!$1) z++} END {printf "## mcstas linter state\n%d instruments, %d warnings, %d without warnings\n\n| Warnings | Lines | Instrument |\n|---:|---:|---|\n", n, w, z}' lint_summary.txt >> $GITHUB_STEP_SUMMARY
+           head -25 lint_summary.txt | awk '{printf "| %s | %s | %s |\n", $1, $2, $3}' >> $GITHUB_STEP_SUMMARY
+
+    - name: 'Tar output files'
+      if: always()
+      run: tar cvfz mcstas-lint.conda-testsuite_output.tgz run_lint
+
+    - name: 'Upload Artifact'
+      uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: mcstas-lint.conda-testsuite
+        path: mcstas-lint.conda-testsuite_output.tgz
+
+  compare:
+    name: mcstas-conda-testsuite-comparison
+    needs: build
+    # Nightly (schedule), or when requested (manual runs with the "comparison" tickbox)
+    if: always() && (inputs.comparison || github.event_name == 'schedule')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+
+    steps:
+    - name: Free disk space for the merged platform outputs
+      run: |
+           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+           df -h .
+
+    - name: Checkout
+      uses: actions/checkout@v7
       with:
         path: src
 
@@ -277,7 +359,7 @@ jobs:
 
     - name: 'Download all platform test artifacts'
       id: download
-      uses: actions/download-artifact@v6
+      uses: actions/download-artifact@v8
       with:
         # matches mcstas-artefacts-ubuntu-latest.openmpi.conda-testsuite,
         # mcstas-artefacts-macos-latest.openmpi.conda-testsuite,
@@ -305,11 +387,11 @@ jobs:
            # needed to make them comparable.
            for tgz in downloaded_artifacts/*/*.tgz; do
              work=$(mktemp -d)
-             tar xzf "$tgz" -C "$work"
+             tar xzf "$tgz" -C "$work" --exclude='*.c'
              artifact_name=$(basename "$(dirname "$tgz")")
 
              for labeldir in "$work"/run_test-suite/*/; do
-               if [[ "$artifact_name" == *"ubuntu-latest"* ]]; then
+               if [[ "$artifact_name" == *"ubuntu-latest.classic"* ]]; then
                  REFLABEL=$(basename "$labeldir")
                fi
                mv $labeldir mcstas-nightly/
@@ -329,24 +411,84 @@ jobs:
       run: |
            cd "$PWD/mcstas-nightly"
            if [ -n "${REFLABEL:-}" ]; then
-             mcviewtest --reflabel "$REFLABEL" --nobrowse
+             mcviewtest --reflabel "$REFLABEL" --nobrowse --nodiff
            else
-             mcviewtest --nobrowse
+             mcviewtest --nobrowse --nodiff
            fi
 
     - name: 'Tar mcstas-nightly output (all platform folders + comparison table)'
       id: tar-package
-      if: always()
+      # Full merged data only for manual comparison runs; nightlies keep it in the platform artifacts
+      if: always() && github.event_name != 'schedule'
       run: |
            tar cvfz mcstas-conda-testsuite-comparison.tgz mcstas-nightly
 
     - name: 'Upload comparison artifact'
       id: comparison-upload
-      uses: actions/upload-artifact@v6
-      if: always()
+      uses: actions/upload-artifact@v7
+      # Full merged data only for manual comparison runs; nightlies keep it in the platform artifacts
+      if: always() && github.event_name != 'schedule'
       with:
         name: mcstas-testsuite-comparison
         path: mcstas-conda-testsuite-comparison.tgz
+
+    - name: 'Raw data per platform as release assets in mcstas-nightly'
+      id: release
+      if: always() && steps.viewtest.outcome == 'success' && github.event_name == 'schedule'
+      env:
+        GH_TOKEN: ${{ secrets.NIGHTLY_TOKEN }}
+      run: |
+           set -euo pipefail
+           day=$(date -u +%F)
+           echo "NIGHT=$day" >> "$GITHUB_ENV"
+           repo=mccode-dev/mcstas-nightly
+           cd mcstas-nightly
+           for col in */; do
+             col=${col%/}
+             [ "$col" = _lib ] && continue
+             # same platform key as tools/nightly-site/summarize.py column_key()
+             key=$(echo "$col" | cut -d_ -f2- | rev | cut -d_ -f2- | rev)
+             # one tgz per platform keeps the API calls (and the token's rate limit) low
+             tar czf "../$key.tgz" "$col"
+             # a re-run replaces the night's release
+             gh release delete "${day}_${key}" -R $repo --yes --cleanup-tag 2>/dev/null || true
+             gh release create "${day}_${key}" -R $repo --title "${day} ${key}" \
+               --notes "Raw output of $col from https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" "../$key.tgz"
+             rm "../$key.tgz"
+           done
+           # ponytail: fixed 14-night retention of the raw data, tune if release storage matters
+           gh release list -R $repo --limit 1000 --json tagName,createdAt \
+             -q ".[] | select(.createdAt < \"$(date -u -d '14 days ago' +%FT%TZ)\") | .tagName" |
+             xargs -r -n1 gh release delete -R $repo --yes --cleanup-tag
+
+    - name: 'Strip data files, keeping what the nightly site shows'
+      id: site
+      if: always() && steps.viewtest.outcome == 'success'
+      run: |
+           set -euo pipefail
+           du -sh mcstas-nightly
+           # mcviewtest is done with the .dat/.h5/list-mode data: keep html, plots, test json and logs
+           find mcstas-nightly -type f ! \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name '*.json' -o -name '*.txt' -o -name '*.pdf' -o -name '*.png' -o -name '*.svg' -o -name '*.instr' -o -name '*.sim' -o -name '*.failed' \) -delete
+           du -sh mcstas-nightly
+           tar czf mcstas-nightly-site.tgz mcstas-nightly
+           ls -l mcstas-nightly-site.tgz
+
+    - name: 'Upload nightly site artifact'
+      id: site-upload
+      uses: actions/upload-artifact@v7
+      if: always() && steps.site.outcome == 'success'
+      with:
+        name: mcstas-nightly-site
+        path: mcstas-nightly-site.tgz
+
+    - name: 'Trigger the mcstas-nightly site deploy'
+      if: always() && steps.site-upload.outcome == 'success' && github.event_name == 'schedule'
+      env:
+        GH_TOKEN: ${{ secrets.NIGHTLY_TOKEN }}
+      run: |
+           gh api repos/mccode-dev/mcstas-nightly/dispatches -f event_type=nightly \
+             -f 'client_payload[flavor]=mcstas' -f 'client_payload[run_id]=${{ github.run_id }}' \
+             -f "client_payload[date]=${NIGHT:-$(date -u +%F)}"
 
     - name: Setup tmate session for manual debugging
       uses: mxschmitt/action-tmate@v3

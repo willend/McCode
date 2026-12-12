@@ -879,13 +879,24 @@ void Monitor_nD_Init(MonitornD_Defines_type *DEFS,
 /* return values: 0=photon was absorbed, -1=photon was outside bounds, 1=photon was measured*/
 /* ========================================================================= */
 
+/* Histogram index of coord, kept within [-1:bins] so the conversion to long
+   is defined for huge, infinite or NaN coordinates (NaN gives -1) */
+#pragma acc routine seq
+long Monitor_nD_Index(double coord, double min, double range, long bins)
+{
+  double idx = floor((coord-min)*bins/range);
+  if (!(idx >= -1)) return -1;
+  if (idx > bins)   return bins;
+  return (long)idx;
+}
+
 int Monitor_nD_Trace(MonitornD_Defines_type *DEFS, MonitornD_Variables_type *Vars, _class_particle* _particle)
 {
 
   double  XY=0, pp=0;
   long    i =0, j =0;
-  double  Coord[MONnD_COORD_NMAX];
-  long    Coord_Index[MONnD_COORD_NMAX];
+  double  Coord[MONnD_COORD_NMAX] = {0};
+  long    Coord_Index[MONnD_COORD_NMAX] = {0};
   char    While_End   =0;
   long    While_Buffer=0;
   char    Set_Vars_Coord_Type = DEFS->COORD_NONE;
@@ -964,7 +975,7 @@ int Monitor_nD_Trace(MonitornD_Defines_type *DEFS, MonitornD_Variables_type *Var
           XY = (Vars->Coord_Max[i]-Vars->Coord_Min[i]);
 
           Coord[i] = Vars->Mon2D_Buffer[i+While_Buffer*(Vars->Coord_Number+1)];
-          if (XY > 0) Coord_Index[i] = floor((Coord[i]-Vars->Coord_Min[i])*Vars->Coord_Bin[i]/XY);
+          if (XY > 0) Coord_Index[i] = Monitor_nD_Index(Coord[i], Vars->Coord_Min[i], XY, Vars->Coord_Bin[i]);
           else        Coord_Index[i] = 0;
           if (Vars->Flag_With_Borders)
           {
@@ -1178,7 +1189,7 @@ int Monitor_nD_Trace(MonitornD_Defines_type *DEFS, MonitornD_Variables_type *Var
           if ((!Vars->Flag_Auto_Limits || !(Vars->Coord_Type[i] & DEFS->COORD_AUTO)) && Vars->Coord_Bin[i]>1)
           { /* compute index in histograms for each variable to monitor */
             XY = (Vars->Coord_Max[i]-Vars->Coord_Min[i]);
-            if (XY > 0) Coord_Index[i] = floor((Coord[i]-Vars->Coord_Min[i])*Vars->Coord_Bin[i]/XY);
+            if (XY > 0) Coord_Index[i] = Monitor_nD_Index(Coord[i], Vars->Coord_Min[i], XY, Vars->Coord_Bin[i]);
             if (Vars->Flag_With_Borders)
             {
               if (Coord_Index[i] >= Vars->Coord_Bin[i]) Coord_Index[i] = Vars->Coord_Bin[i] - 1;
@@ -1326,8 +1337,9 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
     char    While_End = 0;
     long    While_Buffer = 0;
     double  XY=0, pp=0;
-    double  Coord[MONnD_COORD_NMAX];
-    long    Coord_Index[MONnD_COORD_NMAX];
+    int     ismean = (Vars->Flag_signal != DEFS->COORD_P && !Vars->Flag_log); /* mean of the signal variable */
+    double  Coord[MONnD_COORD_NMAX] = {0};
+    long    Coord_Index[MONnD_COORD_NMAX] = {0};
     char    label[CHAR_BUF_LENGTH];
     double  ratio;
 
@@ -1341,7 +1353,7 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
                           *(Vars->max_y-Vars->min_y)*1E4, Vars->area);
       printf("Monitor_nD: %s: beam solid angle is %g [st] (%g x %g [deg^2])\n",
         Vars->compcurname,
-        2*fabs(2*atan2(Vars->mean_dx,Vars->mean_p)
+        2.0*fabs(2.0*atan2(Vars->mean_dx,Vars->mean_p)
          *sin(2*atan2(Vars->mean_dy,Vars->mean_p)/2)),
         atan2(Vars->mean_dx,Vars->mean_p)*RAD2DEG,
         atan2(Vars->mean_dy,Vars->mean_p)*RAD2DEG);
@@ -1395,7 +1407,7 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
             else {
               XY = (Vars->Coord_Max[i]-Vars->Coord_Min[i]);
               Coord[i] = Vars->Mon2D_Buffer[i+While_Buffer*(Vars->Coord_Number+1)];
-              if (XY > 0) Coord_Index[i] = floor((Coord[i]-Vars->Coord_Min[i])*Vars->Coord_Bin[i]/XY);
+              if (XY > 0) Coord_Index[i] = Monitor_nD_Index(Coord[i], Vars->Coord_Min[i], XY, Vars->Coord_Bin[i]);
               else Coord_Index[i] = 0;
               if (Vars->Flag_With_Borders)
               {
@@ -1486,9 +1498,11 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
       Nsum = Vars->Nsum;
       psum = Vars->psum;
       p2sum= Vars->p2sum;
-      if (Vars->Flag_signal != DEFS->COORD_P && Nsum > 0)
-      { psum /=Nsum; p2sum /= Nsum*Nsum; }
       /* DETECTOR_OUT_0D(Vars->Monitor_Label, Vars->Nsum, Vars->psum, Vars->p2sum); */
+      if (Vars->Flag_signal != DEFS->COORD_P)
+        detector = mcdetector_out_0D_mean(Vars->Monitor_Label, Vars->Nsum, Vars->Nsum, Vars->Nsum, Vars->psum, Vars->p2sum,
+          Vars->compcurname, Vars->compcurpos, Vars->compcurrot,Vars->compcurindex);
+      else
       detector = mcdetector_out_0D(Vars->Monitor_Label, Nsum, psum, p2sum, Vars->compcurname, Vars->compcurpos,Vars->compcurrot,Vars->compcurindex);
     }
     else
@@ -1530,7 +1544,7 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
         
         detector = mcdetector_out_list(
               label, "List of photon events", Coord_X_Label,
-              -Vars->Buffer_Size, Vars->Coord_Number+1,
+              -Vars->Buffer_Size, Vars->Coord_Number+1, Vars->Photon_Counter,
               Vars->Mon2D_Buffer,
               fname, Vars->compcurname, Vars->compcurpos, Vars->compcurrot, Vars->option,Vars->compcurindex);
       }
@@ -1549,12 +1563,25 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
             min1d = Vars->Coord_Min[i+1];
             max1d = Vars->Coord_Max[i+1];
             if (min1d == max1d) max1d = min1d+1e-6;
+            if (ismean) {
+              detector = mcdetector_out_1D_mean(
+                label,
+                Vars->Coord_Label[i+1],
+                Vars->Coord_Label[0],
+                Vars->Coord_Var[i+1],
+                min1d, max1d,
+                Vars->Coord_Bin[i+1],
+                Vars->Mon2D_N[i],Vars->Mon2D_N[i],Vars->Mon2D_N[i],Vars->Mon2D_p[i],Vars->Mon2D_p2[i],
+                fname, Vars->compcurname, Vars->compcurpos, Vars->compcurrot,Vars->compcurindex);
+              continue;
+            }
             p1m = (double *)malloc(Vars->Coord_Bin[i+1]*sizeof(double));
             p2m = (double *)malloc(Vars->Coord_Bin[i+1]*sizeof(double));
             if (p1m == NULL || p2m == NULL) /* use Raw Buffer line output */
             {
               if (Vars->Flag_Verbose) printf("Monitor_nD: %s cannot allocate memory for output. Using raw data.\n", Vars->compcurname);
               if (p1m != NULL) free(p1m);
+              if (p2m != NULL) free(p2m);
               detector = mcdetector_out_1D(
               label,
               Vars->Coord_Label[i+1],
@@ -1634,6 +1661,7 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
           if (Vars->Flag_Verbose) printf("Monitor_nD: %s cannot allocate memory for 2D array (%li). Skipping.\n", Vars->compcurname, 3*Vars->Coord_Bin[1]*Vars->Coord_Bin[2]*sizeof(double));
           if (p0m != NULL) free(p0m);
           if (p1m != NULL) free(p1m);
+          if (p2m != NULL) free(p2m);
         }
         else
         {
@@ -1654,7 +1682,7 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
               p0m[index] = Vars->Mon2D_N[i][j];
               p1m[index] = Vars->Mon2D_p[i][j];
               p2m[index] = Vars->Mon2D_p2[i][j];
-              if (Vars->Flag_signal != DEFS->COORD_P && p0m[index] > 0)
+              if (Vars->Flag_signal != DEFS->COORD_P && p0m[index] > 0 && !(ismean && !Vars->Flag_List))
               {
                   p1m[index] /= p0m[index];
                   p2m[index] /= p0m[index]*p0m[index];
@@ -1702,6 +1730,17 @@ MCDETECTOR Monitor_nD_Save(MonitornD_Defines_type *DEFS, MonitornD_Variables_typ
 	      Vars->Coord_Bin[2],
 	      p0m,p1m,p2m,
 	      fname, Vars->compcurname, Vars->compcurpos, Vars->compcurrot,Vars->option,Vars->compcurindex);
+	  } else if (ismean) {
+            detector = mcdetector_out_2D_mean(
+              label,
+              Vars->Coord_Label[1],
+              Vars->Coord_Label[2],
+              min1d, max1d,
+              min2d, max2d,
+              Vars->Coord_Bin[1],
+              Vars->Coord_Bin[2],
+              p0m,p0m,p0m,p1m,p2m,
+              fname, Vars->compcurname, Vars->compcurpos, Vars->compcurrot,Vars->compcurindex);
 	  } else {
           detector = mcdetector_out_2D(
             label,
@@ -1900,12 +1939,11 @@ void Monitor_nD_McDisplay(MonitornD_Defines_type *DEFS,
           z3 =-radius*sin(theta0)*sin(phi1);
           y2 = y1; y3 = y0;
 
-          mcdis_multiline(5,
+          mcdis_polygon(4,
             x0,y0,z0,
             x1,y1,z1,
             x2,y2,z2,
-            x3,y3,z3,
-            x0,y0,z0);
+            x3,y3,z3);
         }
     }
     /* disk (circle) */
@@ -1920,11 +1958,10 @@ void Monitor_nD_McDisplay(MonitornD_Defines_type *DEFS,
     if (abs(Vars->Flag_Shape) == DEFS->SHAPE_SQUARE)
     {
       mcdis_magnify("xy");
-      mcdis_multiline(5, (double)xmin, (double)ymin, 0.0,
+      mcdis_polygon(4, (double)xmin, (double)ymin, 0.0,
              (double)xmax, (double)ymin, 0.0,
              (double)xmax, (double)ymax, 0.0,
-             (double)xmin, (double)ymax, 0.0,
-             (double)xmin, (double)ymin, 0.0);
+             (double)xmin, (double)ymax, 0.0);
     }
     /* full cylinder/banana */
     else

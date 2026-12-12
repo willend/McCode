@@ -78,6 +78,9 @@
 * An ad-hoc method for future implementation of "engineering reality" is included, use the
 * "c_performance/t_performance" parameters to down-scale performance uniformly across all wavelengths.
 * 
+* <b>ESS logo</b>
+* The ESS logo drawn in MCDISPLAY in place of the target wheel (logo=1) is © ESS. All rights reserved.
+* 
 * <b>References:</b>
 * <ol>
 * <li><A HREF="http://essbutterfly.mcstas.org/PDFs/Update_to_ESS_moderators_KHA_latest.pdf">Release document "Update to ESS Moderators, latest version"</a>
@@ -92,8 +95,8 @@
 * beamline: [1]         Defines the 'beamline number' of your instrument position. Valid values are 1..10 or 1..11 depending on sector
 * yheight: [m]          Defines the moderator height. Valid values are 0.03 m and 0.06 m
 * cold_frac: [1]        Defines the statistical fraction of events emitted from the cold part of the moderator
-* c_performance: [1]    Cold brilliance scalar performance multiplicator c_performance > 0
-* t_performance: [1]    Thermal brilliance scalar performance multiplicator t_performance > 0
+* c_performance: [1]    Cold brilliance scalar performance multiplier c_performance > 0
+* t_performance: [1]    Thermal brilliance scalar performance multiplier t_performance > 0
 * Lmin: [AA]            Minimum wavelength simulated
 * Lmax: [AA]            Maximum wavelength simulated
 * target_index: [1]     Relative index of component to focus at, e.g. next is +1 this is used to compute 'dist' automatically.
@@ -106,6 +109,7 @@
 * tfocus_dist: [m]      Position of time focusing window along z axis
 * tfocus_time: [s]      Time position of time focusing window
 * tfocus_width: [s]     Time width of time focusing window
+* logo: [1]             If 1, MCDISPLAY shows the ESS emblem in place of the target wheel; 0 suppresses it
 *
 * 
 *
@@ -117,7 +121,7 @@ DEFINE COMPONENT ESS_butterfly
 SETTING PARAMETERS (string sector="N",int beamline=1, yheight=0.03, cold_frac=0.5, 
   int target_index=0, dist=0, focus_xw=0, focus_yh=0,
   c_performance=1, t_performance=1, Lmin, Lmax, tmax_multiplier=3, int n_pulses=1,
-  acc_power=5,tfocus_dist=0,tfocus_time=0,tfocus_width=0)
+  acc_power=5,tfocus_dist=0,tfocus_time=0,tfocus_width=0, int logo=1)
 
 
 SHARE %{
@@ -467,7 +471,7 @@ INITIALIZE
   } else {
     MPI_MASTER (printf (" ( from dist parameter -> distance %g )\n", dist););
   }
-  MPI_MASTER (printf ("%s: Cold and Thermal brilliance performance multiplicators are c_performance=%g and t_performance=%g\n", NAME_CURRENT_COMP, c_performance,
+  MPI_MASTER (printf ("%s: Cold and Thermal brilliance performance multipliers are c_performance=%g and t_performance=%g\n", NAME_CURRENT_COMP, c_performance,
                       t_performance););
   /* Calculate orientation matrix for the display and calculations */
   r11 = cos (DEG2RAD * orientation_angle);
@@ -580,6 +584,8 @@ TRACE
     if (tbl_mode)
       modX = cx - fabs (modX); /* TBL: mirror-symmetric profile about moderator centre */
     w_geom = w_geom_c;
+    if (tbl_mode)
+      w_geom *= 2; /* TBL: each cold wing is sampled half the time */
   } else {
     iscold = 0;
     if (rand01 () < wfrac_thermal) { // "Broad face"
@@ -664,16 +670,16 @@ TRACE
 
 MCDISPLAY
 %{
-  #ifndef OPENACC
+  mcdis_pencolor ("#0099dc"); /* ESS blue, from the ess.eu logo */
   magnify ("");
   butterfly_geometry (delta_y, jmax, cx, cz, orientation_angle, Beamlines, tx, ty, tz, rC1_x, rC1_z, rC2_x, rC2_z, rC3_x, rC3_z, rT1_x, rT1_z, rT2_x, rT2_z,
-                      rT3_x, rT3_z, r11, r12, r21, r22, focus_xw, focus_yh);
-  if (tbl_mode) { /* second cold wing emission plane */
+                      rT3_x, rT3_z, r11, r12, r21, r22, focus_xw, focus_yh, logo);
+  if (tbl_mode) { /* second cold wing emission plane, yellow as the others */
+    mcdis_pencolor ("#ffff00");
     mcdis_dashed_line (rC4_x, -delta_y, rC4_z, rC5_x, -delta_y, rC5_z, 11);
     mcdis_dashed_line (rC4_x, delta_y, rC4_z, rC5_x, delta_y, rC5_z, 11);
     mcdis_dashed_line (rC5_x, -delta_y, rC5_z, rC5_x, delta_y, rC5_z, 11);
   }
-  #endif
 %}
 
 END

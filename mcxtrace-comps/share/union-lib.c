@@ -31,7 +31,7 @@ double length_of_position_vector(Coords point) {
         return sqrt(point.x*point.x+point.y*point.y+point.z*point.z);
     }
 
-Coords make_position(double *r) {
+Coords make_position(const double *r) {
     Coords temp;
 
     temp.x = r[0];temp.y = r[1];temp.z = r[2];
@@ -89,7 +89,11 @@ void remove_element_in_list_by_index(struct pointer_to_1d_int_list *list,int ind
             list->elements[iterate] = list->elements[iterate+1];
         }
         list->num_elements--;
-        //if (list->num_elements==0) printf("Making empty list!\n");
+        if (list->num_elements == 0) { // an empty list holds no allocation, as the frees elsewhere expect
+          free(list->elements);
+          list->elements = NULL;
+          return;
+        }
         temp = malloc(list->num_elements * sizeof(int));
 	if (!temp) {
 	  fprintf(stderr,"Failure allocating list in Union function remove_element_in_list_by_index 1/2 - Exit!\n");
@@ -377,9 +381,9 @@ void add_function_to_conditional_list(struct conditional_list_struct *list,condi
     for (iterate=0;iterate<list->num_elements-1;iterate++) {
       list->conditional_functions[iterate] = temp_fp[iterate];
       list->p_data_unions[iterate] = temp_du[iterate];
-	  free(temp_fp);
-	  free(temp_du);
     }
+    free(temp_fp);
+    free(temp_du);
     list->conditional_functions[list->num_elements-1] = new;
     list->p_data_unions[list->num_elements-1] = data_union;
     }
@@ -746,7 +750,7 @@ void add_initialized_logger_in_volume(struct loggers_struct *loggers,int number_
       exit(EXIT_FAILURE);
     }
     loggers->p_logger_volume[0].num_elements = number_of_processes;
-    loggers->p_logger_volume[0].p_logger_process = malloc(number_of_processes * sizeof(struct logger_struct**));
+    loggers->p_logger_volume[0].p_logger_process = malloc(number_of_processes * sizeof(struct logger_struct*));
     if (!loggers->p_logger_volume[0].p_logger_process) {
       fprintf(stderr,"Failure allocating list in Union function add_initialized_logger_in_volume 2 - Exit!\n");
       exit(EXIT_FAILURE);
@@ -771,7 +775,7 @@ void add_initialized_logger_in_volume(struct loggers_struct *loggers,int number_
     for (iterate=0;iterate<loggers->num_elements-1;iterate++) loggers->p_logger_volume[iterate] = temp[iterate];
     free(temp);
     loggers->p_logger_volume[loggers->num_elements-1].num_elements = number_of_processes;
-    loggers->p_logger_volume[loggers->num_elements-1].p_logger_process = malloc(number_of_processes * sizeof(struct logger_struct**));
+    loggers->p_logger_volume[loggers->num_elements-1].p_logger_process = malloc(number_of_processes * sizeof(struct logger_struct*));
     if (!loggers->p_logger_volume[loggers->num_elements-1].p_logger_process) {
       fprintf(stderr,"Failure allocating list in Union function add_initialized_logger_in_volume 5 - Exit!\n");
       exit(EXIT_FAILURE);
@@ -855,22 +859,17 @@ void update_current_mask_intersect_status(struct pointer_to_1d_int_list *current
 }
 
 struct tagging_tree_node_struct *make_tagging_tree_node(void) {
-    return (struct tagging_tree_node_struct *) malloc(sizeof(struct tagging_tree_node_struct));
+    struct tagging_tree_node_struct *node = malloc(sizeof(struct tagging_tree_node_struct));
+    if (!node) {
+      fprintf(stderr,"Failure allocating node in Union function make_tagging_tree_node - Exit!\n");
+      exit(-1);
+    }
+    return node;
 }
 
-struct tagging_tree_node_struct  *simple_initialize_tagging_tree_node(struct tagging_tree_node_struct *new_node) {
-    new_node = make_tagging_tree_node();
 
-    if (new_node == NULL) printf("ERROR, Union tagging system could not allocate memory\n");
-    new_node->intensity = 4.2; // (double) 4.2;
-    new_node->number_of_rays = 42; //(int) 42;
-
-    printf("new_node->intensity = %f, new_node->number_of_rays = %d \n",new_node->intensity,new_node->number_of_rays);
-    return new_node;
-}
-
-struct tagging_tree_node_struct *initialize_tagging_tree_node(struct tagging_tree_node_struct *new_node, struct tagging_tree_node_struct *above_node, struct Volume_struct *this_volume) {
-    new_node = make_tagging_tree_node();
+struct tagging_tree_node_struct *initialize_tagging_tree_node(struct tagging_tree_node_struct *above_node, struct Volume_struct *this_volume) {
+    struct tagging_tree_node_struct *new_node = make_tagging_tree_node();
 
     new_node->intensity = (double) 0;
     new_node->number_of_rays = (int) 0;
@@ -905,7 +904,7 @@ struct tagging_tree_node_struct *goto_process_node(struct tagging_tree_node_stru
     // Either create a new node if it has not been created yet, or travel down the tree
     if (current_node->process_branches[process_index] == NULL) {
       if (stop_creating_nodes == 0) {
-        current_node->process_branches[process_index] = initialize_tagging_tree_node(current_node->process_branches[process_index],current_node,this_volume);
+        current_node->process_branches[process_index] = initialize_tagging_tree_node(current_node,this_volume);
         return current_node->process_branches[process_index];
       } else {
         // This stops the ray from using more goto node functions and being counted in the statistics.
@@ -953,7 +952,7 @@ struct tagging_tree_node_struct *goto_volume_node(struct tagging_tree_node_struc
     // Either create a new node if it has not been created yet, or travel down the tree
     if (current_node->volume_branches[next_volume_list_index] == NULL) {
       if (stop_creating_nodes == 0) {
-        current_node->volume_branches[next_volume_list_index] =  initialize_tagging_tree_node(current_node->volume_branches[next_volume_list_index],current_node,Volumes[next_volume]);
+        current_node->volume_branches[next_volume_list_index] =  initialize_tagging_tree_node(current_node,Volumes[next_volume]);
         return current_node->volume_branches[next_volume_list_index];
       } else {
         // This stops the ray from using more goto node functions and being counted in the statistics.
@@ -1373,14 +1372,14 @@ int r_has_highest_priority(Coords point,int N,struct geometry_struct **Geometrie
     if (Geometries[N]->is_masked_volume == 1) {
       if (Geometries[N]->mask_mode == 1) { // ALL mode, need to be within ALL masks
         for (mask_check=mask_start=Geometries[N]->masked_by_list.elements;mask_check-mask_start<Geometries[N]->masked_by_list.num_elements;mask_check++) {
-          if (Geometries[*mask_check]->within_function(point,Geometries[*mask_check]) == 0) {
+          if (!Geometries[*mask_check] || Geometries[*mask_check]->within_function(point,Geometries[*mask_check]) == 0) {
             return 0; // If the point is just outside one mask, the mask status is 0 and the point does not have highest priority
           }
         }
       } else { // ANY mode, need to be within at least one mask
         mask_status = 0;
         for (mask_check=mask_start=Geometries[N]->masked_by_list.elements;mask_check-mask_start<Geometries[N]->masked_by_list.num_elements;mask_check++) {
-          if (Geometries[*mask_check]->within_function(point,Geometries[*mask_check]) == 1) {
+          if (Geometries[*mask_check] && Geometries[*mask_check]->within_function(point,Geometries[*mask_check]) == 1) {
             mask_status = 1;
             break;
           }
@@ -1391,20 +1390,21 @@ int r_has_highest_priority(Coords point,int N,struct geometry_struct **Geometrie
       }
     }
 
-    int volume_index;
+    int volume_index, overlap_index;
     double self_priority;
     self_priority = Geometries[N]->priority_value;
 
-
-    for (volume_index = 1;volume_index<number_of_volumes;volume_index++) {
-      if (volume_index != N && Geometries[volume_index]->is_mask_volume == 0) {
+    // Only volumes overlapping N with a higher priority can be above it
+    for (overlap_index = 0;overlap_index<Geometries[N]->overlap_list.num_elements;overlap_index++) {
+      volume_index = Geometries[N]->overlap_list.elements[overlap_index];
+      if (volume_index != N && Geometries[volume_index]->is_mask_volume == 0 && Geometries[volume_index]->priority_value > self_priority) {
         if (Geometries[volume_index]->within_function(point,Geometries[volume_index])) {
           if (Geometries[volume_index]->is_masked_volume == 1) {
             // Since this volume is masked, the mask status need to be checked
             if (Geometries[volume_index]->mask_mode == 1) { //ALL mode, need to be within ALL masks
               mask_status = 1;
               for (mask_check=mask_start=Geometries[volume_index]->masked_by_list.elements;mask_check-mask_start<Geometries[volume_index]->masked_by_list.num_elements;mask_check++) {
-                if (Geometries[*mask_check]->within_function(point,Geometries[*mask_check]) == 0) {
+                if (!Geometries[*mask_check] || Geometries[*mask_check]->within_function(point,Geometries[*mask_check]) == 0) {
                   mask_status = 0;
                   break;
                 }
@@ -1412,7 +1412,7 @@ int r_has_highest_priority(Coords point,int N,struct geometry_struct **Geometrie
             } else { // ANY mode, need to be within at least one mask
               mask_status = 0;
               for (mask_check=mask_start=Geometries[volume_index]->masked_by_list.elements;mask_check-mask_start<Geometries[volume_index]->masked_by_list.num_elements;mask_check++) {
-                if (Geometries[*mask_check]->within_function(point,Geometries[*mask_check]) == 1) {
+                if (Geometries[*mask_check] && Geometries[*mask_check]->within_function(point,Geometries[*mask_check]) == 1) {
                   mask_status = 1;
                   break;
                 }
@@ -1446,7 +1446,7 @@ struct lines_to_draw draw_line_with_highest_priority(Coords position1,Coords pos
 
     int volume_index,iterate,permanent_list_length = 0;
     int number_of_solutions;
-    if (max_number_of_solutions < GMESH_MAX_HITS) max_number_of_solutions = GMESH_MAX_HITS; // room for every crossing of a mesh
+    if (max_number_of_solutions < MCCODE_MESH_MAX_HITS) max_number_of_solutions = MCCODE_MESH_MAX_HITS; // room for every crossing of a mesh
     double *temp_intersection=malloc(max_number_of_solutions*sizeof(double));
     if (!temp_intersection) {
       fprintf(stderr,"Failure allocating list in Union function lines_to_draw 1 - Exit!\n");
@@ -1471,8 +1471,10 @@ struct lines_to_draw draw_line_with_highest_priority(Coords position1,Coords pos
     int geometry_output;
     double direction_length = sqrt(direction[0]*direction[0] + direction[1]*direction[1] + direction[2]*direction[2]);
 
-    // Find intersections
-    for (volume_index = 1;volume_index < number_of_volumes; volume_index++) {
+    // Find intersections, only volumes overlapping N can cross its surface
+    int overlap_index;
+    for (overlap_index = 0;overlap_index < Geometries[N]->overlap_list.num_elements; overlap_index++) {
+        volume_index = Geometries[N]->overlap_list.elements[overlap_index];
         if (volume_index != N) {
             geometry_output = Geometries[volume_index]->intersect_function(temp_intersection,&number_of_solutions,r1,direction,Geometries[volume_index]);
              // printf("No solutions for intersection (Volume %d) with %d \n",N,volume_index);
@@ -1825,37 +1827,41 @@ void union_tri_add(struct union_tri_list *t, Coords a, Coords b, Coords c, int d
     } else {
       if (total == 2 && n[0] <= 1 && n[1] <= 1 && n[2] <= 1) {
         for (k=0;k<3;k++) if (n[k] == 1 && n[(k+2)%3] == 1) break; // lone vertex v[k] between the two cut edges
-        Coords w1 = v[(k+1)%3], w2 = v[(k+2)%3];
-        double sp = s[k][0], sq = 1 - s[(k+2)%3][0]; // fractions from v[k] towards w1 and w2
-        Coords p = coords_add(v[k],coords_scalar_mult(coords_sub(w1,v[k]),sp));
-        Coords q = coords_add(v[k],coords_scalar_mult(coords_sub(w2,v[k]),sq));
-        // straight boundary crosses the median v[k] -> (w1+w2)/2 at 2 sp sq / (sp + sq)
-        Coords m = coords_scalar_mult(coords_add(w1,w2),0.5);
-        double sm[UNION_EDGE_MAX_CUTS], size = sqrt(fmax(coords_sp(coords_sub(w1,v[k]),coords_sub(w1,v[k])),
-                                                      fmax(coords_sp(coords_sub(w2,v[k]),coords_sub(w2,v[k])),
-                                                           coords_sp(coords_sub(w2,w1),coords_sub(w2,w1)))));
-        int stm, nm = union_edge_cuts(t,v[k],m,sm,&stm);
-        double median = sqrt(coords_sp(coords_sub(m,v[k]),coords_sub(m,v[k])));
-        if (depth == 0 || (nm == 1 && fabs(sm[0] - 2*sp*sq/(sp + sq))*median < UNION_TRI_CUT_TOL*size)) {
-          if (st[k]) union_tri_emit(t,v[k],p,q);
-          else { union_tri_emit(t,p,w1,w2); union_tri_emit(t,p,w2,q); }
-          return;
+        if (k >= 0 && k < 3) {
+          Coords w1 = v[(k+1)%3], w2 = v[(k+2)%3];
+          double sp = s[k][0], sq = 1 - s[(k+2)%3][0]; // fractions from v[k] towards w1 and w2
+          Coords p = coords_add(v[k],coords_scalar_mult(coords_sub(w1,v[k]),sp));
+          Coords q = coords_add(v[k],coords_scalar_mult(coords_sub(w2,v[k]),sq));
+          // straight boundary crosses the median v[k] -> (w1+w2)/2 at 2 sp sq / (sp + sq)
+          Coords m = coords_scalar_mult(coords_add(w1,w2),0.5);
+          double sm[UNION_EDGE_MAX_CUTS], size = sqrt(fmax(coords_sp(coords_sub(w1,v[k]),coords_sub(w1,v[k])),
+                                                        fmax(coords_sp(coords_sub(w2,v[k]),coords_sub(w2,v[k])),
+                                                             coords_sp(coords_sub(w2,w1),coords_sub(w2,w1)))));
+          int stm, nm = union_edge_cuts(t,v[k],m,sm,&stm);
+          double median = sqrt(coords_sp(coords_sub(m,v[k]),coords_sub(m,v[k])));
+          if (depth == 0 || (nm == 1 && fabs(sm[0] - 2*sp*sq/(sp + sq))*median < UNION_TRI_CUT_TOL*size)) {
+            if (st[k]) union_tri_emit(t,v[k],p,q);
+            else { union_tri_emit(t,p,w1,w2); union_tri_emit(t,p,w2,q); }
+            return;
+          }
         }
       } else if (total == 1) { // boundary from the vertex o opposite the cut edge (a vertex made by a split in 2) to p
         for (k=0;k<3;k++) if (n[k] == 1) break;
-        Coords o = v[(k+2)%3], w1 = v[k], w2 = v[(k+1)%3];
-        Coords p = coords_add(w1,coords_scalar_mult(coords_sub(w2,w1),s[k][0]));
-        // a straight boundary o -> p crosses the mid-line (w1+o)/2 -> (w2+o)/2 at the same fraction s[k][0]
-        Coords m1 = coords_scalar_mult(coords_add(w1,o),0.5), m2 = coords_scalar_mult(coords_add(w2,o),0.5);
-        double sm[UNION_EDGE_MAX_CUTS], size = sqrt(fmax(coords_sp(coords_sub(w2,w1),coords_sub(w2,w1)),
-                                                      fmax(coords_sp(coords_sub(o,w1),coords_sub(o,w1)),
-                                                           coords_sp(coords_sub(o,w2),coords_sub(o,w2)))));
-        int stm, nm = union_edge_cuts(t,m1,m2,sm,&stm);
-        double midline = 0.5*sqrt(coords_sp(coords_sub(w2,w1),coords_sub(w2,w1)));
-        if (depth == 0 || (nm == 1 && fabs(sm[0] - s[k][0])*midline < UNION_TRI_CUT_TOL*size)) {
-          if (st[k]) union_tri_emit(t,w1,p,o);
-          else union_tri_emit(t,p,w2,o);
-          return;
+        if (k >= 0 && k < 3) {
+          Coords o = v[(k+2)%3], w1 = v[k], w2 = v[(k+1)%3];
+          Coords p = coords_add(w1,coords_scalar_mult(coords_sub(w2,w1),s[k][0]));
+          // a straight boundary o -> p crosses the mid-line (w1+o)/2 -> (w2+o)/2 at the same fraction s[k][0]
+          Coords m1 = coords_scalar_mult(coords_add(w1,o),0.5), m2 = coords_scalar_mult(coords_add(w2,o),0.5);
+          double sm[UNION_EDGE_MAX_CUTS], size = sqrt(fmax(coords_sp(coords_sub(w2,w1),coords_sub(w2,w1)),
+                                                        fmax(coords_sp(coords_sub(o,w1),coords_sub(o,w1)),
+                                                             coords_sp(coords_sub(o,w2),coords_sub(o,w2)))));
+          int stm, nm = union_edge_cuts(t,m1,m2,sm,&stm);
+          double midline = 0.5*sqrt(coords_sp(coords_sub(w2,w1),coords_sub(w2,w1)));
+          if (depth == 0 || (nm == 1 && fabs(sm[0] - s[k][0])*midline < UNION_TRI_CUT_TOL*size)) {
+            if (st[k]) union_tri_emit(t,w1,p,o);
+            else union_tri_emit(t,p,w2,o);
+            return;
+          }
         }
       } else if (depth > 0) { // split in 2 through the crossing nearest the middle of the most crossed edge
         int e = 0, i, best = 0;
@@ -1904,8 +1910,17 @@ void union_tri_lathe(struct union_tri_list *t, Coords center, Coords axis, doubl
 // Draws volume N as one polyhedron in the frame of the master component
 void union_mcdisplay_polyhedron(int N, struct geometry_struct **Geometries, int number_of_volumes) {
   struct geometry_struct *g = Geometries[N];
-  struct union_tri_list t = {NULL,0,0,N,number_of_volumes,Geometries};
+  struct union_tri_list t = {NULL,0,0,N,number_of_volumes,NULL};
   int i, j;
+
+  // Only volumes overlapping N can hide part of it, the others are left out (NULL)
+  t.Geometries = calloc(number_of_volumes,sizeof(struct geometry_struct *));
+  if (!t.Geometries) {
+    fprintf(stderr,"Failure allocating list in Union function union_mcdisplay_polyhedron - Exit!\n");
+    exit(-1);
+  }
+  for (i=0;i<g->overlap_list.num_elements;i++) t.Geometries[g->overlap_list.elements[i]] = Geometries[g->overlap_list.elements[i]];
+  t.Geometries[N] = g;
 
   if (g->eShape == box) {
     struct box_storage *b = g->geometry_parameters.p_box_storage;
@@ -1939,13 +1954,14 @@ void union_mcdisplay_polyhedron(int N, struct geometry_struct **Geometries, int 
     for (i=0;i<17;i++) { z[i] = -R*cos(PI*i/16); r[i] = (i==0 || i==16) ? 0 : R*sin(PI*i/16); }
     union_tri_lathe(&t,g->center,coords_set(0,1,0),z,r,17);
   } else if (g->eShape == mesh) {
-    gmesh_struct *m = &g->geometry_parameters.p_mesh_storage->mesh;
+    mccode_mesh_struct *m = &g->geometry_parameters.p_mesh_storage->mesh;
     struct pointer_to_1d_coords_list pts = g->shell_points(g,1); // all vertices, master frame
     for (i=0;i<m->faceSize;i+=m->faceArray[i]+1)
       for (j=1;j<m->faceArray[i]-1;j++) // fan over each polygon
         union_tri_add(&t,pts.elements[m->faceArray[i+1]],pts.elements[m->faceArray[i+1+j]],pts.elements[m->faceArray[i+2+j]],UNION_TRI_DEPTH);
     free(pts.elements);
   }
+  free(t.Geometries);
   if (t.n == 0) return;
 
   // Same json layout as mcdis_polygon, bounds per vertex / face as there
@@ -2419,38 +2435,6 @@ int sample_cone_intersect(double *t,int *num_solutions,double *r,double *v,struc
     
 
     
-    // Test if the ray gets close to the cone by making a sphere around cone and check intersection
-    double Y;
-    double max_r;
-
-    Y = -(0.5*height)-(radius_top*radius_top-radius_bottom*radius_bottom)/(2*height);
-    if (radius_top > radius_bottom){
-        max_r = radius_top;
-    }else{
-        max_r = radius_bottom;
-    }
-    double sphere_radius =  sqrt((Y+(1/2)*height)*(Y+(1/2)*height)+max_r*max_r);
-    Coords sphere_pos = coords_set(center.x+direction.x*Y,center.y+direction.y*Y,center.z+direction.z*Y);
-    
-    double x_sphere = sphere_pos.x - geometry->center.x;
-    double y_sphere = sphere_pos.y - geometry->center.y;
-    double z_sphere = sphere_pos.z - geometry->center.z;
-    double sphere_t[2];
-    
-    
-    int output = 0;
-    // Run McXtrace built in sphere intersect funtion (sphere centered around origin)
-    if ((output = sphere_intersect(&sphere_t[0],&sphere_t[1],x_sphere,y_sphere,z_sphere,v[0],v[1],v[2],sphere_radius)) == 0)
-    
-
-    if (sphere_t[0] > -1){
-        if (sphere_t[1] > -1){
-            t[0] = -1;
-            t[1] = -1;
-            return 0;
-        }
-    }
-
     double tmp;
 
     // Check if the ray intersects with the top and bottom circles
@@ -2606,22 +2590,22 @@ This function was created by Martin Olsen at NBI on september 20, 2018.
 int r_within_mesh(Coords pos,struct geometry_struct *geometry) {
   // Point in mesh test (parity of ray crossings) in the frame of the mesh component
   Coords local_position = rot_apply(geometry->transpose_rotation_matrix, coords_sub(pos, geometry->center));
-  return gmesh_inside(&geometry->geometry_parameters.p_mesh_storage->mesh, local_position);
+  return mccode_mesh_inside(&geometry->geometry_parameters.p_mesh_storage->mesh, local_position);
 }
 
 int sample_mesh_intersect(double *t,int *num_solutions,double *r,double *v,struct geometry_struct *geometry) {
   // Lengths to the intersections with a mesh component, nearest first.
   // Hits slightly before r are kept, so that the surface the ray leaves is found.
-  gmesh_struct *triangle_mesh = &geometry->geometry_parameters.p_mesh_storage->mesh;
-  gmesh_hit hits[GMESH_MAX_HITS];
+  mccode_mesh_struct *triangle_mesh = &geometry->geometry_parameters.p_mesh_storage->mesh;
+  mccode_mesh_hit hits[MCCODE_MESH_MAX_HITS];
   Coords position = rot_apply(geometry->transpose_rotation_matrix, coords_sub(coords_set(r[0], r[1], r[2]), geometry->center));
   Coords direction = rot_apply(geometry->transpose_rotation_matrix, coords_set(v[0], v[1], v[2]));
   int i;
 
   // McXtrace intersect functions return lengths, so trace along the unit direction
   direction = coords_scale(direction, 1.0/coords_len(direction));
-  *num_solutions = gmesh_intersect(triangle_mesh, position, direction, -1e-9*triangle_mesh->length_scale, hits);
-  for (i = 0; i < *num_solutions; i++) t[i] = hits[i].t;
+  *num_solutions = mccode_mesh_intersect(triangle_mesh, position, direction, -1e-9*triangle_mesh->length_scale, hits);
+  for (i = 0; i < *num_solutions; i++) t[i] = hits[i].time;
   return *num_solutions > 0;
 }
 
@@ -2675,7 +2659,7 @@ int existence_of_intersection(Coords point1, Coords point2, struct geometry_stru
     Coords vector_between = coords_sub(point2,point1);
     double length_between = coords_len(vector_between);
     double start_point[3],vector_between_v[3];
-    double temp_solution[GMESH_MAX_HITS]; // room for every crossing of a mesh
+    double temp_solution[MCCODE_MESH_MAX_HITS]; // room for every crossing of a mesh
     int number_of_solutions = 0;
 
     start_point[0] = point1.x;start_point[1] = point1.y;start_point[2] = point1.z;
@@ -3711,20 +3695,24 @@ int cone_overlaps_cone(struct geometry_struct *geometry1,struct geometry_struct 
         
         if (r_within_cone(cone_1_points.elements[i],geometry2) == 1){
             //printf("\nOne point on cone 1 is inside cone 2\n");
+            free(cone_1_points.elements);
             return 1;
         }
     }
-   
+    free(cone_1_points.elements);
+
     struct pointer_to_1d_coords_list cone_2_points = geometry2->shell_points(geometry2,resoultuion);
 
     // Test geometry 2 points inside geometry 1
     for (i = 0 ; i < cone_2_points.num_elements ; i++){
-        
+
         if (r_within_cone(cone_2_points.elements[i],geometry1) == 1){
             //printf("\nOne point on cone 2 is inside cone 1\n");
+            free(cone_2_points.elements);
             return 1;
         }
     }
+    free(cone_2_points.elements);
 
     // Test 1 within 2
 
@@ -3841,7 +3829,7 @@ int mesh_overlaps_mesh(struct geometry_struct *geometry1,struct geometry_struct 
     }
     // Secondary check with edges intersecting on faces
     if (geometry1->eShape==mesh){
-      gmesh_struct *mesh1 = &geometry1->geometry_parameters.p_mesh_storage->mesh;
+      mccode_mesh_struct *mesh1 = &geometry1->geometry_parameters.p_mesh_storage->mesh;
       Coords vert1, vert2, vert3;
       for (i = 0; i < mesh1->ntris; i++){
         vert1 = shell_points1.elements[mesh1->tri[3*i]];
@@ -3865,7 +3853,7 @@ int mesh_overlaps_mesh(struct geometry_struct *geometry1,struct geometry_struct 
       }
     }
     if (geometry2->eShape==mesh){
-      gmesh_struct *mesh2 = &geometry2->geometry_parameters.p_mesh_storage->mesh;
+      mccode_mesh_struct *mesh2 = &geometry2->geometry_parameters.p_mesh_storage->mesh;
       Coords vert1, vert2, vert3;
       for (i = 0; i < mesh2->ntris; i++){
         vert1 = shell_points2.elements[mesh2->tri[3*i]];
@@ -3942,9 +3930,8 @@ int mesh_within_box(struct geometry_struct *geometry_child,struct geometry_struc
 
 
 int box_within_mesh(struct geometry_struct *geometry_child,struct geometry_struct *geometry_parent) {
-    // Function returns 1 if the cone is completely within the cylinder, 0 otherwise
-    // Brute force place holder
-    return mesh_A_within_B(geometry_child,geometry_parent); // 30 points on each end cap
+    // A mesh may be non-convex, so no volume is considered completely within it
+    return 0;
 }
 
 
@@ -3956,16 +3943,14 @@ int mesh_within_sphere(struct geometry_struct *geometry_child,struct geometry_st
 
 
 int sphere_within_mesh(struct geometry_struct *geometry_child,struct geometry_struct *geometry_parent) {
-    // Function returns 1 if the cone is completely within the cylinder, 0 otherwise
-    // Brute force place holder
-    return mesh_A_within_B(geometry_child,geometry_parent); // 30 points on each end cap
+    // A mesh may be non-convex, so no volume is considered completely within it
+    return 0;
 }
 
 
 int cone_within_mesh(struct geometry_struct *geometry_child,struct geometry_struct *geometry_parent) {
-    // Function returns 1 if the cone is completely within the cylinder, 0 otherwise
-    // Brute force place holder
-    return mesh_A_within_B(geometry_child,geometry_parent); // 30 points on each end cap
+    // A mesh may be non-convex, so no volume is considered completely within it
+    return 0;
 }
 
 
@@ -3984,17 +3969,14 @@ int mesh_within_cylinder(struct geometry_struct *geometry_child,struct geometry_
 
 
 int cylinder_within_mesh(struct geometry_struct *geometry_child,struct geometry_struct *geometry_parent) {
-    // Function returns 1 if the cone is completely within the cylinder, 0 otherwise
-    // Brute force place holder
-    return mesh_A_within_B(geometry_child,geometry_parent); // 30 points on each end cap
+    // A mesh may be non-convex, so no volume is considered completely within it
+    return 0;
 }
 
 
 int mesh_within_mesh(struct geometry_struct *geometry_child,struct geometry_struct *geometry_parent) {
-    // WARNING: This may fail as one or both of the meshes may not be convex
-    // Function returns 1 if the cone is completely within the cylinder, 0 otherwise
-    // Brute force place holder
-    return mesh_A_within_B(geometry_child,geometry_parent); // 30 points on each end cap
+    // A mesh may be non-convex, so no volume is considered completely within it
+    return 0;
 }
 
 int box_overlaps_cylinder(struct geometry_struct *geometry_box,struct geometry_struct *geometry_cyl) {
@@ -4041,14 +4023,16 @@ int box_overlaps_cylinder(struct geometry_struct *geometry_box,struct geometry_s
     // Check parts of cylinder top seperatly
     for (iterate=0;iterate<number_of_points;iterate++) {
         if (geometry_box->within_function(circle_point_array[iterate],geometry_box) == 1) {
+            free(circle_point_array);
             return 1; // If part of the cylinder is inside the box, the volumes overlap
         }
     }
-    
+
     // Check parts of cylinder bottom seperatly
     points_on_circle(circle_point_array,cyl_bottom_point,cyl_direction,radius,number_of_points);
     for (iterate=0;iterate<number_of_points;iterate++) {
         if (geometry_box->within_function(circle_point_array[iterate],geometry_box) == 1) {
+            free(circle_point_array);
             return 1; // If part of the cylinder is inside the box, the volumes overlap
         }
     }
@@ -4447,20 +4431,24 @@ int cone_overlaps_cylinder(struct geometry_struct *geometry_cone,struct geometry
         
         if (r_within_cylinder(cone_1_points.elements[i],geometry_cylinder) == 1){
             //printf("\nOne point on cone 1 is inside cone 2\n");
+            free(cone_1_points.elements);
             return 1;
         }
     }
+    free(cone_1_points.elements);
 
     struct pointer_to_1d_coords_list cone_2_points = geometry_cylinder->shell_points(geometry_cylinder,resoultuion);
 
     // Test geometry 2 points inside geometry 1
     for (i = 0 ; i < cone_2_points.num_elements ; i++){
-        
+
         if (r_within_cone(cone_2_points.elements[i],geometry_cone) == 1){
             //printf("\nOne point on cone 2 is inside cone 1\n");
+            free(cone_2_points.elements);
             return 1;
         }
     }
+    free(cone_2_points.elements);
 
 
     // Test 1 within 2
@@ -4601,17 +4589,9 @@ int cone_overlaps_box(struct geometry_struct *geometry_cone,struct geometry_stru
     double sphere_1_radius = sqrt(radius_bottom_cone*radius_bottom_cone+dist_above_bottom*dist_above_bottom);
 
 
-    double dist_to_corner;
-    double sphere_2_radius = 0;
-
-    dist_to_corner = sqrt(pow(x_width1,2)+pow(x_width1,2));
-    if (dist_to_corner > sphere_2_radius) { sphere_2_radius = dist_to_corner ; }
-    dist_to_corner = sqrt(pow(x_width1,2)+pow(x_width2,2));
-    if (dist_to_corner > sphere_2_radius) { sphere_2_radius = dist_to_corner ; }
-    dist_to_corner = sqrt(pow(x_width2,2)+pow(x_width1,2));
-    if (dist_to_corner > sphere_2_radius) { sphere_2_radius = dist_to_corner ; }
-    dist_to_corner = sqrt(pow(x_width2,2)+pow(x_width2,2));
-    if (dist_to_corner > sphere_2_radius) { sphere_2_radius = dist_to_corner ; }
+    double face1_radius_squared = x_width1*x_width1 + y_height1*y_height1;
+    double face2_radius_squared = x_width2*x_width2 + y_height2*y_height2;
+    double sphere_2_radius = 0.5*sqrt(fmax(face1_radius_squared, face2_radius_squared) + z_depth*z_depth);
 
     Coords sphere_2_pos = center_box;
 
@@ -4657,18 +4637,24 @@ int cone_overlaps_box(struct geometry_struct *geometry_cone,struct geometry_stru
         
         if (r_within_box_advanced(cone_points.elements[i],geometry_box) == 1){
             //printf("\nOne point on cone is inside box\n");
+            free(cone_points.elements);
+            free(box_points.elements);
             return 1;
         }
     }
 
     // Test box points inside cone
     for (i = 0 ; i < box_points.num_elements ; i++){
-        
+
         if (r_within_cone(box_points.elements[i],geometry_cone) == 1){
             //printf("\nOne point on box is inside cone\n");
+            free(cone_points.elements);
+            free(box_points.elements);
             return 1;
         }
     }
+    free(cone_points.elements);
+    free(box_points.elements);
 
 
     // Test 1 within 2
@@ -4848,6 +4834,7 @@ int cylinder_within_box(struct geometry_struct *geometry_child,struct geometry_s
     int iterate;
     for (iterate=0;iterate<number_of_points;iterate++) {
         if (geometry_parent->within_function(circle_point_array[iterate],geometry_parent) == 0) {
+            free(circle_point_array);
             return 0; // If part of the cylinder is outside the box, the cylinder is not inside the box
         }
     }
@@ -4856,6 +4843,7 @@ int cylinder_within_box(struct geometry_struct *geometry_child,struct geometry_s
     points_on_circle(circle_point_array,cyl_bottom_point,cyl_direction,radius,number_of_points);
     for (iterate=0;iterate<number_of_points;iterate++) {
         if (geometry_parent->within_function(circle_point_array[iterate],geometry_parent) == 0) {
+            free(circle_point_array);
             return 0; // If part of the cylinder is outside the box, the cylinder is not inside the box
         }
     }
@@ -5136,6 +5124,12 @@ int intersect_function(double *t,int *num_solutions,double *r,double *v,struct g
     }
     
     return output;
+}
+
+int intersect_particle_function(double *t, int *num_solutions, const _class_particle *particle, struct geometry_struct *geometry) {
+    double r[3] = { particle->x, particle->y, particle->z };
+    double k[3] = { particle->kx, particle->ky, particle->kz };
+    return intersect_function(t, num_solutions, r, k, geometry);
 }
 
 int r_within_function(Coords pos,struct geometry_struct *geometry) {
@@ -5613,7 +5607,7 @@ int inside_function(struct Volume_struct *parent_volume, struct Volume_struct *c
         if (cone_within_mesh(&child_volume->geometry,&parent_volume->geometry)) return 1;
     }
     else if (strcmp("cylinder",parent_volume->geometry.shape) == 0 && strcmp("mesh",child_volume->geometry.shape) == 0) {
-        if (cylinder_within_mesh(&child_volume->geometry,&parent_volume->geometry)) return 1;
+        if (mesh_within_cylinder(&child_volume->geometry,&parent_volume->geometry)) return 1;
     }
     else if (strcmp("sphere",parent_volume->geometry.shape) == 0 && strcmp("mesh",child_volume->geometry.shape) == 0) {
         if (mesh_within_sphere(&child_volume->geometry,&parent_volume->geometry)) return 1;
@@ -5667,10 +5661,10 @@ void generate_children_lists(struct Volume_struct **Volumes, struct pointer_to_1
 
   // Hardcoding that every volume is a child of the surrounding vacuum
   Volumes[0]->geometry.children.num_elements = number_of_volumes-1;
-  Volumes[0]->geometry.children.elements = malloc((number_of_volumes-1)*sizeof(int));
-  if (!Volumes[0]->geometry.children.elements) {
+  Volumes[0]->geometry.children.elements = number_of_volumes > 1 ? malloc((number_of_volumes-1)*sizeof(int)) : NULL;
+  if (number_of_volumes > 1 && !Volumes[0]->geometry.children.elements) {
     fprintf(stderr,"Failure allocating list in Union function generate_children_lists 2 - Exit!\n");
-    exit(EXIT_FAILURE);
+    exit(-1);
   }
   true_children_lists[0] = malloc(sizeof(struct pointer_to_1d_int_list));
   if (!true_children_lists[0]) {
@@ -5678,10 +5672,10 @@ void generate_children_lists(struct Volume_struct **Volumes, struct pointer_to_1
     exit(EXIT_FAILURE);
   }
   true_children_lists[0]->num_elements = number_of_volumes - 1;
-  true_children_lists[0]->elements = malloc((number_of_volumes-1)*sizeof(int));
-  if (!true_children_lists[0]->elements) {
+  true_children_lists[0]->elements = number_of_volumes > 1 ? malloc((number_of_volumes-1)*sizeof(int)) : NULL;
+  if (number_of_volumes > 1 && !true_children_lists[0]->elements) {
     fprintf(stderr,"Failure allocating list in Union function generate_children_lists 4 - Exit!\n");
-    exit(EXIT_FAILURE);
+    exit(-1);
   }
   
   for (parent=1;parent<number_of_volumes;parent++) {
@@ -5904,10 +5898,10 @@ void generate_overlap_lists(struct pointer_to_1d_int_list **true_overlap_lists, 
     exit(EXIT_FAILURE);
   }
   true_overlap_lists[0]->num_elements = number_of_volumes-1;
-  true_overlap_lists[0]->elements = malloc((number_of_volumes-1)*sizeof(int));
-  if (!true_overlap_lists[0]->elements) {
+  true_overlap_lists[0]->elements = number_of_volumes > 1 ? malloc((number_of_volumes-1)*sizeof(int)) : NULL;
+  if (number_of_volumes > 1 && !true_overlap_lists[0]->elements) {
     fprintf(stderr,"Failure allocating list in Union function generate_overlap_lists 3 - Exit!\n");
-    exit(EXIT_FAILURE);
+    exit(-1);
   }
   raw_overlap_lists[0] =  malloc(sizeof(struct pointer_to_1d_int_list));
   if (!raw_overlap_lists[0]) {
@@ -6216,20 +6210,8 @@ void generate_intersect_check_lists(struct pointer_to_1d_int_list **overlap_list
   // The intersect check list for volume 0 is done manually
   // Declare list for holding logic data for each index in the overlap list of this volume
   struct pointer_to_1d_int_list logic_list;
-  logic_list.num_elements = overlap_lists[0]->num_elements;
-  logic_list.elements = malloc(logic_list.num_elements * sizeof(int));
-  if (!logic_list.elements) {
-    fprintf(stderr,"Failure allocating list in Union function generate_overlap_lists 9 - Exit!\n");
-    exit(EXIT_FAILURE);
-  }
   // Declare similar list for List A
   struct pointer_to_1d_int_list mask_logic_list;
-  mask_logic_list.num_elements = overlap_lists[0]->num_elements;
-  mask_logic_list.elements = malloc(mask_logic_list.num_elements * sizeof(int));
-  if (!mask_logic_list.elements) {
-    fprintf(stderr,"Failure allocating list in Union function generate_overlap_lists 10 - Exit!\n");
-    exit(EXIT_FAILURE);
-  }
   
   int iterate;
   int overlap_index;
@@ -6661,7 +6643,7 @@ void generate_intersect_check_lists_experimental(struct pointer_to_1d_int_list *
       }
     }
 
-    if (work_list.num_elements > 0) free(work_list.elements);
+    free(work_list.elements);
     }
 
     char string_output[128];
@@ -7057,10 +7039,10 @@ void generate_reduced_destinations_lists(struct pointer_to_1d_int_list **parents
       }
 
       Volumes[volume_index]->geometry.reduced_destinations_list.num_elements = sum_int_list(logic_list);
-      Volumes[volume_index]->geometry.reduced_destinations_list.elements = malloc((int)Volumes[volume_index]->geometry.reduced_destinations_list.num_elements * sizeof(int));
-      if (!Volumes[volume_index]->geometry.reduced_destinations_list.elements) {
+      Volumes[volume_index]->geometry.reduced_destinations_list.elements = Volumes[volume_index]->geometry.reduced_destinations_list.num_elements > 0 ? malloc((int)Volumes[volume_index]->geometry.reduced_destinations_list.num_elements * sizeof(int)) : NULL;
+      if (Volumes[volume_index]->geometry.reduced_destinations_list.num_elements > 0 && !Volumes[volume_index]->geometry.reduced_destinations_list.elements) {
 	fprintf(stderr,"Failure allocating list in Union function generate_reduced_destinations_lists 2 - Exit!\n");
-	exit(EXIT_FAILURE);
+	exit(-1);
       }
       
       iterate = 0;
@@ -7114,10 +7096,10 @@ void generate_direct_children_lists(struct pointer_to_1d_int_list **parents_list
         }
 
       Volumes[volume_index]->geometry.direct_children.num_elements = sum_int_list(logic_list);
-      Volumes[volume_index]->geometry.direct_children.elements = malloc(Volumes[volume_index]->geometry.direct_children.num_elements*sizeof(int));
-      if (!Volumes[volume_index]->geometry.direct_children.elements) {
+      Volumes[volume_index]->geometry.direct_children.elements = Volumes[volume_index]->geometry.direct_children.num_elements > 0 ? malloc(Volumes[volume_index]->geometry.direct_children.num_elements*sizeof(int)) : NULL;
+      if (Volumes[volume_index]->geometry.direct_children.num_elements > 0 && !Volumes[volume_index]->geometry.direct_children.elements) {
 	fprintf(stderr,"Failure allocating list in Union function generate_direct_children_lists 2 - Exit!\n");
-	exit(EXIT_FAILURE);
+	exit(-1);
       }
       
       iterate = 0;
@@ -7466,7 +7448,9 @@ void generate_lists(struct Volume_struct **Volumes, struct starting_lists_struct
         free(true_overlap_lists[iterate]);
 
         //printf("raw_overlap_lists[iterate]->num_elements = %d \n",raw_overlap_lists[iterate]->num_elements);
-        if (raw_overlap_lists[iterate]->num_elements > 0) free(raw_overlap_lists[iterate]->elements);
+        // Every raw overlap list starts with the surrounding vacuum (volume 0), which is left out
+        Volumes[iterate]->geometry.overlap_list = *raw_overlap_lists[iterate];
+        remove_element_in_list_by_index(&Volumes[iterate]->geometry.overlap_list,0);
         free(raw_overlap_lists[iterate]);
 
         //printf("parents_lists[iterate]->num_elements = %d \n",parents_lists[iterate]->num_elements);
@@ -7512,26 +7496,26 @@ void generate_lists(struct Volume_struct **Volumes, struct starting_lists_struct
     //printf("generate lists free completed\n");
 }
 
-void randvec_target_rect_angular_union(Coords *v_out,double *solid_angle_out, struct focus_data_struct *focus_data) {
+void randvec_target_rect_angular_union(Coords *v_out,double *solid_angle_out, struct focus_data_struct *focus_data, _class_particle *_particle) {
     // Calls the standard McXtrace randvec_target_rect_angular focusing function, but is with the new data input format.
-    randvec_target_rect_angular(&v_out->x, &v_out->y, &v_out->z, solid_angle_out, focus_data->RayAim.x,focus_data->RayAim.y, focus_data->RayAim.z, focus_data->angular_focus_width, focus_data->angular_focus_height,focus_data->absolute_rotation);
+    randvec_target_rect_angular(&v_out->x, &v_out->y, &v_out->z, solid_angle_out, focus_data->RayAim.x, focus_data->RayAim.y, focus_data->RayAim.z, focus_data->angular_focus_width, focus_data->angular_focus_height, focus_data->absolute_rotation);
     //randvec_target_rect_angular(&vx, &vy, &vz, &solid_angle,aim_x, aim_y, aim_z, VarsInc.aw, VarsInc.ah, ROT_A_CURRENT_COMP);
 }
 
-void randvec_target_rect_union(Coords *v_out,double *solid_angle_out, struct focus_data_struct *focus_data) {
+void randvec_target_rect_union(Coords *v_out,double *solid_angle_out, struct focus_data_struct *focus_data, _class_particle *_particle) {
 // Calls the standard McXtrace randvec_target_rect focusing function, but is with the new data input format.
-    randvec_target_rect(&v_out->x, &v_out->y, &v_out->z, solid_angle_out, focus_data->RayAim.x,focus_data->RayAim.y, focus_data->RayAim.z, focus_data->spatial_focus_width, focus_data->spatial_focus_height,focus_data->absolute_rotation);
-    // randvec_target_rect(&vx, &vy, &vz, &solid_angle,aim_x, aim_y, aim_z, VarsInc.xw, VarsInc.yh, ROT_A_CURRENT_COMP);
+    randvec_target_rect(&v_out->x, &v_out->y, &v_out->z, solid_angle_out, focus_data->RayAim.x, focus_data->RayAim.y, focus_data->RayAim.z,
+                        focus_data->spatial_focus_width, focus_data->spatial_focus_height, focus_data->absolute_rotation);
 }
 
-void randvec_target_circle_union(Coords *v_out,double *solid_angle_out, struct focus_data_struct *focus_data) {
+void randvec_target_circle_union(Coords *v_out,double *solid_angle_out, struct focus_data_struct *focus_data, _class_particle *_particle) {
 // Calls the standard McXtrace randvec_target_circle focusing function, but is with the new data input format.
 
     // debug input into randvec_target_circle
     //print_position(focus_data->Aim,"Aim vector input for randvec_target_circle");
     //printf("Radius input %f\n",focus_data->spatial_focus_radius);
 
-    randvec_target_circle(&v_out->x, &v_out->y, &v_out->z, solid_angle_out, focus_data->RayAim.x,focus_data->RayAim.y, focus_data->RayAim.z, focus_data->spatial_focus_radius);
+    randvec_target_circle(&v_out->x, &v_out->y, &v_out->z, solid_angle_out, focus_data->RayAim.x, focus_data->RayAim.y, focus_data->RayAim.z, focus_data->spatial_focus_radius);
     //randvec_target_circle(&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_r);
 }
 
@@ -7743,6 +7727,10 @@ void union_free_state(void) {
   struct union_state_struct *u = &union_state;
   int i;
   if (u->u_process_list.num_elements > 0) free(u->u_process_list.elements);
+  // Freed here, not in the material FINALLY: Union_master reads them in its FINALLY (tagging history)
+  for (i = 0; i < u->u_material_list.num_elements; i++)
+    if (u->u_material_list.elements[i].physics->number_of_processes > 0)
+      free(u->u_material_list.elements[i].physics->p_scattering_array);
   if (u->u_material_list.num_elements > 0) free(u->u_material_list.elements);
   if (u->u_geometry_list.num_elements > 0) free(u->u_geometry_list.elements);
   if (u->u_master_list.num_elements > 0) free(u->u_master_list.elements);
@@ -7777,6 +7765,112 @@ void union_release(const char *comp_name) {
   if (--union_state.refcount > 0) return;
   union_check_unconsumed();
   union_free_state();
+}
+
+void union_particle_snapshot_capture(union_particle_snapshot *snapshot, const _class_particle *particle) {
+  snapshot->x = particle->x;
+  snapshot->y = particle->y;
+  snapshot->z = particle->z;
+  snapshot->kx = particle->kx;
+  snapshot->ky = particle->ky;
+  snapshot->kz = particle->kz;
+  snapshot->t = particle->t;
+  snapshot->p = particle->p;
+  snapshot->Ex = particle->Ex;
+  snapshot->Ey = particle->Ey;
+  snapshot->Ez = particle->Ez;
+  snapshot->phi = particle->phi;
+}
+
+void union_particle_snapshot_restore_except_direction_weight(_class_particle *particle, const union_particle_snapshot *snapshot) {
+  particle->x = snapshot->x;
+  particle->y = snapshot->y;
+  particle->z = snapshot->z;
+  particle->t = snapshot->t;
+  particle->Ex = snapshot->Ex;
+  particle->Ey = snapshot->Ey;
+  particle->Ez = snapshot->Ez;
+  particle->phi = snapshot->phi;
+}
+
+void union_particle_snapshot_restore(_class_particle *particle, const union_particle_snapshot *snapshot) {
+  union_particle_snapshot_restore_except_direction_weight(particle, snapshot);
+  particle->kx = snapshot->kx;
+  particle->ky = snapshot->ky;
+  particle->kz = snapshot->kz;
+  particle->p = snapshot->p;
+}
+
+void union_particle_set_wavevector(_class_particle *particle, const double *wavevector) {
+  particle->kx = wavevector[0];
+  particle->ky = wavevector[1];
+  particle->kz = wavevector[2];
+}
+
+void union_particle_get_wavevector(double *wavevector, const _class_particle *particle) {
+  wavevector[0] = particle->kx;
+  wavevector[1] = particle->ky;
+  wavevector[2] = particle->kz;
+}
+
+void union_particle_copy_rng(_class_particle *destination, const _class_particle *source) {
+  int i;
+  for (i = 0; i < RANDSTATE_LEN; i++)
+    destination->randstate[i] = source->randstate[i];
+}
+
+Coords union_particle_position(const _class_particle *particle) {
+  return coords_set(particle->x, particle->y, particle->z);
+}
+
+Coords union_particle_direction(const _class_particle *particle) {
+  return coords_set(particle->kx, particle->ky, particle->kz);
+}
+
+void union_particle_to_local(_class_particle *particle, Coords center, Rotation rotation) {
+  // mccoordschange adds its translation after rotating: R * (r - center).
+  mccoordschange(coords_neg(rot_apply(rotation, center)), rotation, particle);
+}
+
+void union_particle_translate_to_local(_class_particle *particle, Coords center) {
+  particle->x -= center.x;
+  particle->y -= center.y;
+  particle->z -= center.z;
+}
+
+void union_particle_at_absorption_event(_class_particle *particle, double distance, double full_weight) {
+  double wavevector_length = length_of_position_vector(union_particle_direction(particle));
+  if (wavevector_length > 0) {
+    particle->x += distance * particle->kx / wavevector_length;
+    particle->y += distance * particle->ky / wavevector_length;
+    particle->z += distance * particle->kz / wavevector_length;
+  }
+  particle->t += distance / M_C;
+  particle->phi += 1e10 * wavevector_length * distance;
+  particle->p = full_weight;
+}
+
+/* Check standard particle fields only: instrument USERVARS, generated JUMP
+   counters, and data behind pointers are not checked. */
+void union_particle_check(const _class_particle *before, const _class_particle *after, enum union_particle_callback callback, const char *kind, const char *name) {
+#define UNION_CHECK_FIELD(field) do { \
+  if (memcmp(&before->field, &after->field, sizeof(before->field)) != 0) { \
+    fprintf(stderr, "Union safe_mode=1: %s %s modified particle field %s\n", kind, name, #field); \
+    exit(-1); \
+  } \
+} while (0)
+  UNION_CHECK_FIELD(x); UNION_CHECK_FIELD(y); UNION_CHECK_FIELD(z);
+  UNION_CHECK_FIELD(t);
+  UNION_CHECK_FIELD(phi); UNION_CHECK_FIELD(Ex); UNION_CHECK_FIELD(Ey); UNION_CHECK_FIELD(Ez);
+  UNION_CHECK_FIELD(allow_backprop);
+  UNION_CHECK_FIELD(_mctmp_a); UNION_CHECK_FIELD(_mctmp_b); UNION_CHECK_FIELD(_mctmp_c);
+  UNION_CHECK_FIELD(_uid); UNION_CHECK_FIELD(_index); UNION_CHECK_FIELD(_absorbed);
+  UNION_CHECK_FIELD(_scattered); UNION_CHECK_FIELD(_restore); UNION_CHECK_FIELD(flag_nocoordschange);
+  if (callback == UNION_PARTICLE_QUERY) {
+    UNION_CHECK_FIELD(kx); UNION_CHECK_FIELD(ky); UNION_CHECK_FIELD(kz);
+    UNION_CHECK_FIELD(p); UNION_CHECK_FIELD(randstate);
+  }
+#undef UNION_CHECK_FIELD
 }
 
 #endif /* UNION_LIB_C */

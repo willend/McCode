@@ -14,7 +14,7 @@
 ```text
 Unittest for Rotator/Derotator
 
-Example: mcrun test.instr <parameters=values>
+Example: mcrun test.instr [parameters=values]
 ```
 
 ## Examples
@@ -28,7 +28,7 @@ Parameters in **boldface** are required; the others are optional.
 | Name | Unit | Description | Default |
 |------|------|-------------|---------|
 | nu | Hz | Rotation frequency | 10 |
-| phase | deg | Rotatoion phase | 5 |
+| phase | deg | Rotation phase | 5 |
 | dir | int | Rotation axis direction x=1, y=2, z=3 | 2 |
 
 ## Links

@@ -18,7 +18,7 @@ N.b. This model is out of date with the present day instrumentation of FemtoMAX.
 
 ## Examples
 
-- **Test: DXUS=1e-2 Detector: EXAFS_I=2.74995e-13**
+- **Test: DXUS=1e-2 -n1e7 Detector: EXAFS_I=6.32396e-15**
 
 ## Input parameters
 
@@ -29,7 +29,7 @@ Parameters in **boldface** are required; the others are optional.
 | DXUS | m | Horizontal opening of the user slit. | 1e-2 |
 | DYUS | m | Vertical opening of the user slit. | 1e-2 |
 | MONO |  | Flag enabling the Crystal monochromator. | 1 |
-| MLMONO |  | Flag enabling the mulitlayer monochromator. | 1 |
+| MLMONO |  | Flag enabling the multilayer monochromator. | 1 |
 | U2SRC |  | Flag enabling wide source model. | 1 |
 | U3SRC |  | Flag enabling the narrow source model. Overrides U2SRC. | 0 |
 | RX | deg | X-rotation of the sample goniometer. | 0 |

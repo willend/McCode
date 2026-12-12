@@ -28,7 +28,7 @@
 *
 * %Parameters
 * INPUT PARAMETERS:
-* rg: [Ang] ([0, inf]) Radius of Gyration.
+* rg: [AA] ([0, inf]) Radius of Gyration.
 * porod_exp: [] ([0, inf]) Porod exponent.
 * Optional parameters:
 * model_abs: [ ] Absorption cross section density at 2200 m/s.
@@ -46,13 +46,12 @@
 * focus_aw: [deg], horiz. angular dimension of a rectangular area.
 * focus_ah: [deg], vert. angular dimension of a rectangular area.
 * focus_r: [m] case of circular focusing, focusing radius.
-* pd_rg: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable
+* pd_rg: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable
 *
 * %Link
 * %End
 *******************************************************************************/
 DEFINE COMPONENT SasView_polymer_excl_volume
-
 SETTING PARAMETERS (
         rg=60.0,
         porod_exp=3.0,
@@ -87,11 +86,11 @@ SHARE %{
 #include <math.h>
 #define NEED_TGAMMA
 
-double tgammainc(double a, double x);
+double tgammainc_polymer_excl_volume(double a, double x);
 double Iq_polymer_excl_volume(double q, double rg, double porod_exp);
 
 #pragma acc routine seq
-double tgammainc(double a, double x)
+double tgammainc_polymer_excl_volume(double a, double x)
 {
     const double eps = 1e-14;  // desired precision
 
@@ -116,8 +115,8 @@ double Iq_polymer_excl_volume(double q, double rg, double porod_exp) {
     double upow = pow(usub, -0.5 * porod_exp);
     double gamma_1 = tgamma(0.5 * porod_exp);
     double gamma_2 = tgamma(porod_exp);
-    double gammainc_1 = tgammainc(0.5 * porod_exp, usub);
-    double gammainc_2 = tgammainc(porod_exp, usub);
+    double gammainc_1 = tgammainc_polymer_excl_volume(0.5 * porod_exp, usub);
+    double gammainc_2 = tgammainc_polymer_excl_volume(porod_exp, usub);
     double result = porod_exp * upow * (gamma_1 * gammainc_1 - upow * gamma_2 * gammainc_2);
     if (q <= 0) {
         result = 1.0;
@@ -209,7 +208,7 @@ TRACE
       aim_z = target_z - z;
     }
     if (focus_aw && focus_ah) {
-      randvec_target_rect_angular (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_aw, focus_ah, ROT_A_CURRENT_COMP);
+      randvec_target_rect_angular (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_aw * DEG2RAD, focus_ah * DEG2RAD, ROT_A_CURRENT_COMP);
     } else if (focus_xw && focus_yh) {
       randvec_target_rect (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_xw, focus_yh, ROT_A_CURRENT_COMP);
     } else {
@@ -251,29 +250,11 @@ MCDISPLAY
 %{
 
   if (shape == 0) { /* cylinder */
-    circle ("xz", 0, yheight / 2.0, 0, R);
-    circle ("xz", 0, -yheight / 2.0, 0, R);
-    line (-R, -yheight / 2.0, 0, -R, +yheight / 2.0, 0);
-    line (+R, -yheight / 2.0, 0, +R, +yheight / 2.0, 0);
-    line (0, -yheight / 2.0, -R, 0, +yheight / 2.0, -R);
-    line (0, -yheight / 2.0, +R, 0, +yheight / 2.0, +R);
+    cylinder (0, 0, 0, R, yheight, 0, 0, 1, 0);
   } else if (shape == 1) { /* box */
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
+    box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   } else if (shape == 2) { /* sphere */
-    circle ("xy", 0, 0.0, 0, R);
-    circle ("xz", 0, 0.0, 0, R);
-    circle ("yz", 0, 0.0, 0, R);
+    sphere (0, 0, 0, R);
   }
 %}
 END

@@ -54,6 +54,9 @@ If you cannot test a platform, say so explicitly rather than assuming it works.
 1. **Never edit generated C files** (the `.c` produced from an `.instr`). Fix the
    component, the runtime, or — only when explicitly asked — the code generator.
    Treat code-generator changes as out of scope unless the maintainer requests them.
+   A requested code-generator or grammar change also adds a record in
+   `docs/GRAMMAR/ADR-records` (copy `template.md`) and, where keywords or syntax
+   change, updates `docs/GRAMMAR/Instrument` / `docs/GRAMMAR/Component`.
 2. **Minimal, targeted changes.** No new flags, options, abstraction layers or
    refactors beyond what the task needs. Prefer the simplest direct fix.
 3. **Propose, then apply.** For non-trivial edits, describe the change and wait for
@@ -66,6 +69,15 @@ If you cannot test a platform, say so explicitly rather than assuming it works.
    simulation results (RNG use, physics, precision, ordering) must be called out.
 6. **Do not add dependencies** without discussion — the stack is packaged on
    conda-forge for three OSes.
+7. **Follow DRY, KISS and YAGNI.** Reuse existing code instead of duplicating it,
+   keep solutions simple, and do not build for needs that do not exist yet.
+8. **Do not commit anything without explicit go-ahead.** This includes commit
+   messages, changelog entries, comments, help items and docstrings.
+9. **Keep commit messages, changelog entries, comments, help items and docstrings
+   simple, concise and readable.**
+10. **Exit on error with `exit(-1)`.** Not `exit(1)`, `exit(0)` or
+    `exit(fprintf(...))`. Existing code is not fully converted yet; use it in new
+    and touched code.
 
 ---
 
@@ -75,6 +87,8 @@ Standard section layout: `DEFINE COMPONENT`, `SETTING PARAMETERS`, `SHARE`,
 `DECLARE`, `INITIALIZE`, `TRACE`, `SAVE`, `FINALLY`, `MCDISPLAY`, with a doc
 header (`%I`, `%D`, `%P`, `%L`, …).
 
+- **Run the clangformatter** on every `.comp` and `.instr` you add or change:
+  `devel/bin/mccode-clangformat --file <file>` (remove the `.orig` backup it leaves).
 - **One code path for CPU and GPU.** Helper functions used in `TRACE` should be made
   GPU-callable with `#pragma acc routine` (follow existing examples) rather than
   duplicated behind `#ifndef OPENACC` branches.
@@ -159,6 +173,11 @@ MSVC does not implement C99 `_Complex` arithmetic. Use the McCode complex wrappe
   synthetic reproducers** with **bisection of the real generated file** — both are
   needed. Known trouble pattern: `acc atomic` on doubly-indirected pointers
   (`double **` through a struct).
+- Do not use `isfinite()` in any component or library code, `INITIALIZE`
+  included: under nvc it is not a macro but an external symbol, and the link fails
+  with `undefined reference to 'isfinite'`. Test with `isnan()` and `isinf()`
+  instead, e.g. `if (isnan(x) || isinf(x))`; these build under nvc.
+  If a reviewer or tool suggests `isfinite`, use this equivalent.
 
 ---
 
@@ -168,6 +187,9 @@ MSVC does not implement C99 `_Complex` arithmetic. Use the McCode complex wrappe
   (matplotlib, pyqtgraph, HTML/D3), `mcdoc`, `mcdisplay`, shared `mccodelib`.
 - **Feature parity across plot frontends:** an option added to one
   (matplotlib / pyqtgraph / HTML) should be added to all, with matching behaviour.
+- A change to a tool's options or behaviour updates `tools/Python/<tool>.md` in
+  the same change. Do not hand-edit the `.html` twins — they are regenerated at
+  pre-release by `devel/bin/mccode-tooldocs-html`.
 - Scan output layout: numbered subdirectories per step plus top-level
   `mccode.dat` / `mccode.sim`. 2D `.dat` files stack `I`, `I_err`, `N` blocks —
   parse only the first for intensity.
@@ -207,6 +229,11 @@ MSVC does not implement C99 `_Complex` arithmetic. Use the McCode complex wrappe
 - Distribution is via conda-forge (feedstocks for the McCode suite and related
   libraries such as NCrystal, MCPL), plus conda-based macOS app bundles and
   Windows installers (micromamba-driven).
+- Adding, renaming or removing a tool/package (a `mkdist` line in
+  `buildscripts/build_debs_mcstas` / `build_debs_mcxtrace`) requires checking the
+  metapackage lists — `meta-pkgs/deb/control.*-suite-python*` and
+  `meta-pkgs/windows/*-metapackage64-MinGW.iss` — for both McStas and McXtrace:
+  add the package, or state that it is left out on purpose.
 - Windows compilers come from VS Build Tools (VS2022, toolsets v142/v143) for
   conda-forge compatibility.
 - CI runs on Linux, macOS and Windows — a change is not done until it is green on
@@ -224,7 +251,13 @@ MSVC does not implement C99 `_Complex` arithmetic. Use the McCode complex wrappe
   `-fsanitize=address,undefined` (Linux/Docker is more reliable than macOS for
   ASan). For Fortran: `-fcheck=all -ffpe-trap=invalid`.
 - Run the relevant test/example instruments (e.g. `Test_<Component>.instr`) on CPU,
-  and on GPU when the component is OpenACC-relevant.
+  and on GPU when the component is OpenACC-relevant. Tip: `mcrun -y` / `mxrun -y`
+  runs an instrument with its default parameters, without prompting.
+- A new instrument gets a `README.md` in its folder, generated with
+  `mcdoc --md --in-repo --dir <instrument folder>` (not hand-written).
+- A new or changed library/runtime file in a `share/` folder (`.c`, `.h`, `.h.in`) gets a
+  `Test_lib_<name>` instrument in `examples/libtest/` (McStas and/or McXtrace), with a
+  `%Test:` line where the result can be checked.
 - Validate numerical refactors with a standalone comparison test before
   integrating.
 - Isolate one variable at a time: MPI rank count → platform → compiler → flags.
@@ -235,6 +268,15 @@ MSVC does not implement C99 `_Complex` arithmetic. Use the McCode complex wrappe
 ## 12. Working with the maintainers
 
 - Small, reviewable commits on a topic branch; one concern per change.
+- **Fill in the PR template.** Use `docs/pull_request_template.md` as the PR
+  description: complete the free-form text, the AI-tools declaration, the
+  development OS and the checklist sections that apply. Remove sections that do
+  not apply. Tick a box only for a step actually done. Keep the reviewer tip at
+  the end.
+- **AI declaration.** A person is responsible for every contribution. Every
+  AI-assisted commit, also from agent accounts, names the tool in a
+  `Co-Authored-By` line; tick the AI-tools box in the PR template. See
+  `CONTRIBUTING.md`.
 - When editing files with tools that may time out, edit in small chunks
   (~10–20 lines) and re-read the region afterwards to confirm the actual state
   before retrying — never re-apply blindly.

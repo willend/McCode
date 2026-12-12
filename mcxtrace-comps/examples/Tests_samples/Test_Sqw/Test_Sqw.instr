@@ -1,7 +1,7 @@
 /*******************************************************************************
 *         McXtrace instrument definition URL=http://www.mcxtrace.org
 *
-* Instrument: Test Isotropic_Sqw output
+* Instrument: Test_Sqw Isotropic_Sqw output
 *
 * %Identification
 * Written by: E. Farhi
@@ -14,7 +14,7 @@
 * %Description
 * A test instrument for testing Isotropic_Sqw output on a spherical monitor.
 *
-* %Example: E0=12 Detector: Sph_mon_I=3.63728e-21
+* %Test: E0=12 Detector: Sph_mon_I=3.63728e-21
 *
 * %Parameters
 * E0:      [keV]  Energy emitted from source

@@ -422,6 +422,10 @@ void   mcset_ncount(unsigned long long count);    /* wrapper to get mcncount */
 unsigned long long int mcget_ncount(void);            /* wrapper to set mcncount */
 unsigned long long mcget_run_num(void);           /* wrapper to get mcrun_num=0:mcncount-1 */
 
+/* wall-clock timing for the timing block in mccode.sim (see ADR_20261105_RUNTIME_TIMING) */
+long long mccode_time_ns(void);
+extern long long mctime_init_ns, mctime_trace_ns, mctime_finally_t0;
+
 /* Following part is only embedded when not redundant with mccode.h ========= */
 
 #ifndef MCCODE_H
@@ -535,6 +539,13 @@ int any_set(int n, ...);
 void* _getvar_parameters(char* compname);
 
 int _getcomp_index(char* compname);
+long particle_uservar_offset(char *name, char *compname);
+
+/* Uservar access by offset: get it once in INITIALIZE with particle_uservar_offset
+   (compname NULL for an instrument USERVAR, else the instance that declares it;
+   exits if there is no such uservar), then per ray, also on GPU,
+   PARTICLE_USERVAR(_particle, offset, type) is the uservar as an lvalue. */
+#define PARTICLE_USERVAR(p, offset, type) (*(type*)((char*)(p) + (offset)))
 
 /* Note: The two-stage approach to COMP_GETPAR is NOT redundant; without it,
 * after #define C sample, COMP_GETPAR(C,x) would refer to component C, not to
@@ -686,12 +697,6 @@ double _randtriangle(randstate_t* state);
 // version which pass randstate_t* as opague void*
 #pragma acc routine
 double _rand01_opague(void* state);
-
-
-#ifdef USE_OPENCL
-#include "opencl-lib.h"
-#include "opencl-lib.c"
-#endif
 
 #ifndef DANSE
 int init(void);
@@ -951,6 +956,7 @@ struct mcdetector_struct {
   double centerY;
   double halfwidthY;
   int    rank;                        /* dimensionaly of monitor, e.g. 0 1 2 3 */
+  char   ismean;                      /* data is a mean, not an intensity */
   char   istransposed;                /* flag to transpose matrix for some formats */
 
   long   m,n,p;                       /* dimensions of data block and along axes */
@@ -991,8 +997,20 @@ MCDETECTOR mcdetector_out_2D(char *t, char *xl, char *yl,
                   double x1, double x2, double y1, double y2, long m,
                   long n, double *p0, double *p1, double *p2, char *f,
                   char *c, Coords pos, Rotation rot, int index);
+/* same, for the weighted mean of a quantity v, from sums over events:
+   N, sum(w), sum(w^2), sum(w*v) and sum(w*v^2). The sums are not changed */
+MCDETECTOR mcdetector_out_0D_mean(char *t, double p0, double w, double w2, double p1, double p2,
+                  char *c, Coords pos, Rotation rot, int index);
+MCDETECTOR mcdetector_out_1D_mean(char *t, char *xl, char *yl,
+                  char *xvar, double x1, double x2, long n,
+                  double *p0, double *w, double *w2, double *p1, double *p2, char *f,
+                  char *c, Coords pos, Rotation rot, int index);
+MCDETECTOR mcdetector_out_2D_mean(char *t, char *xl, char *yl,
+                  double x1, double x2, double y1, double y2, long m, long n,
+                  double *p0, double *w, double *w2, double *p1, double *p2, char *f,
+                  char *c, Coords pos, Rotation rot, int index);
 MCDETECTOR mcdetector_out_list(char *t, char *xl, char *yl,
-                  long m, long n,
+                  long m, long n, double N,
                   double *p1, char *f,
 	          char *c, Coords posa, Rotation rot,char* options, int index);
 
@@ -1003,6 +1021,12 @@ MCDETECTOR mcdetector_out_list(char *t, char *xl, char *yl,
      mcdetector_out_1D(t,xl,yl,xvar,x1,x2,n,p0,p1,p2,f,NAME_CURRENT_COMP,POS_A_CURRENT_COMP,ROT_A_CURRENT_COMP,INDEX_CURRENT_COMP)
 #define DETECTOR_OUT_2D(t,xl,yl,x1,x2,y1,y2,m,n,p0,p1,p2,f) \
      mcdetector_out_2D(t,xl,yl,x1,x2,y1,y2,m,n,p0,p1,p2,f,NAME_CURRENT_COMP,POS_A_CURRENT_COMP,ROT_A_CURRENT_COMP,INDEX_CURRENT_COMP)
+#define DETECTOR_OUT_0D_MEAN(t,p0,w,w2,p1,p2) \
+     mcdetector_out_0D_mean(t,p0,w,w2,p1,p2,NAME_CURRENT_COMP,POS_A_CURRENT_COMP,ROT_A_CURRENT_COMP,INDEX_CURRENT_COMP)
+#define DETECTOR_OUT_1D_MEAN(t,xl,yl,xvar,x1,x2,n,p0,w,w2,p1,p2,f) \
+     mcdetector_out_1D_mean(t,xl,yl,xvar,x1,x2,n,p0,w,w2,p1,p2,f,NAME_CURRENT_COMP,POS_A_CURRENT_COMP,ROT_A_CURRENT_COMP,INDEX_CURRENT_COMP)
+#define DETECTOR_OUT_2D_MEAN(t,xl,yl,x1,x2,y1,y2,m,n,p0,w,w2,p1,p2,f) \
+     mcdetector_out_2D_mean(t,xl,yl,x1,x2,y1,y2,m,n,p0,w,w2,p1,p2,f,NAME_CURRENT_COMP,POS_A_CURRENT_COMP,ROT_A_CURRENT_COMP,INDEX_CURRENT_COMP)
 
 #ifdef USE_NEXUS
 /* NeXus output: the subset of the frozen NeXus API (napi.h) used by McCode and

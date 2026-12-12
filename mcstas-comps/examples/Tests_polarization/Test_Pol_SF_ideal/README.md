@@ -7,19 +7,19 @@
 - **Site:** Tests_polarization
 - **Author:** Erik B Knudsen (erkn@fysik.dtu.dk)
 - **Origin:** DTU Physics
-- **Date:** Current Date
+- **Date:** Oct 2009
 
 ## Description
 
 ```text
 Simply test the ideal spin flippers function
 
-Example: mcrun test.instr <parameters=values>
+Example: mcrun test.instr [parameters=values]
 ```
 
 ## Examples
 
-
+- **Test: Detector: pm1_I=-1**
 
 ## Input parameters
 

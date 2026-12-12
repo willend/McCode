@@ -5,6 +5,8 @@
 *         DTU Physics, Kgs. Lyngby, Denmark
 *         Synchrotron SOLEIL, Saint-Aubin, France
 *
+* Component: Capillary
+*
 * %Identification
 * Written by: Erik B Knudsen
 * Date: July 2015
@@ -35,7 +37,7 @@
 * coating:  [str] Name of file containing the material data (i.e. f1 and f2) for the coating
 * R0:       [0-1] Fixed constant reflectivity
 * rtable:   [0/1] If nonzero, the coating file contains an E,theta parameterized matrix of raw reflectivities.
-* waviness: [rad] The momentaneous waviness is uniformly distributed in the range [-waviness,waviness].
+* waviness: [rad] The instantaneous waviness is uniformly distributed in the range [-waviness,waviness].
 * longw:    [0/1] If non-zero, waviness is purely longitudinal in its nature.
 * %End
 ***********************************************************************/
@@ -200,12 +202,12 @@ TRACE
           /*b_mu=beta*(2*k)^2 / Qc^2*/
           b_mu = 4 * M_PI * na * RE * f2 / (Qc * Qc);
           if (q == 1) {
-            qp = rmul(sqrt (b_mu),radd(1,cplx(0,1)));
+            qp = rmul (sqrt (b_mu), radd (1, cplx (0, 1)));
           } else {
-            qp = csqrt (rmul(q * q - 1,cplx(2 * b_mu,1)));
+            qp = csqrt (rmul (q * q - 1, cplx (2 * b_mu, 1)));
           }
           /*and from this compute the reflectivity*/
-          Rc = cdiv(rmul(q,cneg(qp)), radd(q,qp));
+          Rc = cdiv (rmul (q, cneg (qp)), radd (q, qp));
           R = cabs (Rc);
           p *= R; // pow(R,scatterc);
           /*now also set the phase - have to compute manually since carg is not GPU yet*/
@@ -234,12 +236,7 @@ TRACE
 
 MCDISPLAY
 %{
-  circle ("xy", 0, 0, 0, radius);
-  circle ("xy", 0, 0, length, radius);
-  line (radius, 0, 0, radius, 0, length);
-  line (0, radius, 0, 0, radius, length);
-  line (-radius, 0, 0, -radius, 0, length);
-  line (0, -radius, 0, 0, -radius, length);
+  cylinder (0, 0, length / 2.0, radius, length, 0, 0, 0, 1);
 %}
 
 END

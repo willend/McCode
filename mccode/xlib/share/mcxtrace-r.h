@@ -58,10 +58,6 @@ void ABSORB_func(_class_particle *_particle);   /* body of ABSORB (macro adds th
 #define JUMPTOCOMP(comp) mcphoton->_index = INDEX_COMP(comp);
 
 /*magnet stuff is probably redundant*/
-#define MAGNET_ON \
-  do { \
-  } while(0)
-
 #define MAGNET_OFF \
   do { \
   } while(0)

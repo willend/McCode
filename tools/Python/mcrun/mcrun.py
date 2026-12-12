@@ -70,7 +70,7 @@ def add_mcrun_cogen_options(parser):
 
     add('-C','--c-lint',
         action='store_true',
-        help='Use c-linter (e.g. cppcheck) to lint the generated code. Configure linter via mccode_config.json. Implies -c and -v, but also NO simulation will be run. ')
+        help='Use a C linter (default: clang --analyze) to lint the generated code. Configure linter via mccode_config.json. Implies -c and -v, but also NO simulation will be run. ')
 
     add('-I',
         metavar='I',
@@ -243,6 +243,15 @@ def add_mcrun_adv_options(parser):
         action='store',
         type=str,
         help='Specify the plotter used with --autoplot')
+
+    add('--autodisplay',
+        action='store_true',
+        help='Open mcdisplay with the monitor data of the generated dataset')
+
+    add('--autodisplayer',
+        action='store',
+        type=str,
+        help='Specify the mcdisplay (webgl or webgl-classic) used with --autodisplay, options may follow, e.g. "mcdisplay-webgl --campath FILE"')
     parser.add_option_group(plotopt)
 
     mpiopt = OptionGroup(parser, 'MPI options')
@@ -398,10 +407,13 @@ def add_mcstas_options(parser):
         action='store_true', default=False,
         help='Append data files to those already in directory DIR')
 
+    format_help = 'Output data files using format FORMAT, usually McCode or NeXus'
+    if (mccode_config.configuration["MCCODE"] == 'mcstas'):
+        format_help += '; Mantid is short-hand for NeXus with --IDF'
     add('--format',
         metavar='FORMAT', default='McCode',
-        help='Output data files using format FORMAT, usually McCode or NeXus '
-             '(format list obtained from <instr>.%s -h)' % mccode_config.platform["EXESUFFIX"])
+        help=format_help + ' (format list obtained from <instr>.%s -h)'
+             % mccode_config.platform["EXESUFFIX"])
 
     # --IDF-option only makes sense in McStas case
     if (mccode_config.configuration["MCCODE"] == 'mcstas'):
@@ -663,6 +675,12 @@ def main():
     # Parse options
     (options, args) = parser.parse_args()
 
+    # McStas only: --format=Mantid is short-hand for --format=NeXus --IDF
+    if (mccode_config.configuration["MCCODE"] == 'mcstas'
+            and options.format.lower() == 'mantid'):
+        options.format = 'NeXus'
+        options.IDF = True
+
     if options.showcfg:
         #For now, all options are actually directly available as keys in the
         #mccode_config.directories dictionary:
@@ -697,7 +715,7 @@ def main():
         # load params from file
         text = open(options.param).read()
         import re
-        params = re.findall(r'[\w0-9]+=[^=\s]+', text)
+        params = re.findall(r'\w+=[^=\s]+', text)
         options.params = map(clean_quotes, params)
     else:
         # Clean out quotes (perl mcgui requires this step)
@@ -965,6 +983,21 @@ def main():
                 Process(autoplotter).run([options.dir])
             else:
                 Process(autoplotter).run([options.dir, '--invcanvas'])
+
+    if options.autodisplayer is not None:
+        options.autodisplay = True
+
+    if options.autodisplay:
+        if interval_points or options.optimize:
+            LOG.warning('--autodisplay: skipped, scans and optimisation give no single dataset')
+        elif isdir(options.dir):
+            autodisplayer = options.autodisplayer or mccode_config.configuration['MCDISPLAY']
+            LOG.info('Running %s on dataset %s', autodisplayer, options.dir)
+            Process(autodisplayer).run([options.instr, '--simdir', options.dir,
+                                        '-d', join(options.dir, 'mcdisplay'),
+                                        '-n', '%g' % min(options.ncount, 1e3)]
+                                       + (['-y'] if options.yes else [])
+                                       + ['%s=%s' % kv for kv in fixed_params.items()])
 
 if __name__ == '__main__':
     try:

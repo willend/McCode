@@ -169,7 +169,7 @@ TRACE
       aim_z = target_z - z;
     }
     if (focus_aw && focus_ah) {
-      randvec_target_rect_angular (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_aw, focus_ah, ROT_A_CURRENT_COMP);
+      randvec_target_rect_angular (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_aw * DEG2RAD, focus_ah * DEG2RAD, ROT_A_CURRENT_COMP);
     } else if (focus_xw && focus_yh) {
       randvec_target_rect (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_xw, focus_yh, ROT_A_CURRENT_COMP);
     } else {
@@ -201,18 +201,11 @@ MCDISPLAY
 %{
 
   if (shape == 0) { /* cylinder */
-    circle ("xz", 0, yheight / 2.0, 0, radius);
-    circle ("xz", 0, -yheight / 2.0, 0, radius);
-    line (-radius, -yheight / 2.0, 0, -radius, +yheight / 2.0, 0);
-    line (+radius, -yheight / 2.0, 0, +radius, +yheight / 2.0, 0);
-    line (0, -yheight / 2.0, -radius, 0, +yheight / 2.0, -radius);
-    line (0, -yheight / 2.0, +radius, 0, +yheight / 2.0, +radius);
+    cylinder (0, 0, 0, radius, yheight, 0, 0, 1, 0);
   } else if (shape == 1) { /* box */
     box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   } else if (shape == 2) { /* sphere */
-    circle ("xy", 0, 0.0, 0, radius);
-    circle ("xz", 0, 0.0, 0, radius);
-    circle ("yz", 0, 0.0, 0, radius);
+    sphere (0, 0, 0, radius);
   }
 %}
 END

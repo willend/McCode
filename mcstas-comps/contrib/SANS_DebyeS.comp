@@ -5,7 +5,7 @@
 *         Risoe National Laboratory, Roskilde, Denmark
 *         Institut Laue Langevin, Grenoble, France
 *
-* Component: Sans_DebyeS
+* Component: SANS_DebyeS
 *
 * %I
 * Written by: Henrich Frielinghaus
@@ -24,11 +24,11 @@
 * Minor point: Absolute scattering probability given by transmission.
 *
 * Sample components leave the units of flux for the probability
-* of the individual paths. That is more consitent than the
+* of the individual paths. That is more consistent than the
 * Sans_spheres routine. Furthermore one can simulate the
 * transmitted beam. This allows to determine the needed size of
 * the beam stop. Only absorption has not been included yet to
-* these sample-components. But thats really nothing.
+* these sample-components. But that is really nothing.
 *
 * Example: SANS_DebyeS(transm=0.5, qDS=0.008, xwidth=0.01, yheight=0.01, zdepth=0.001)
 *
@@ -115,22 +115,6 @@ TRACE
 
 MCDISPLAY
 %{
-  double radius = 0;
-  double h = 0;
-
-  {
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
-  }
+  box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
 %}
 END

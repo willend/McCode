@@ -14,10 +14,9 @@
 *
 * This is a unit test for the MCPL_output component.
 *
-* %Example: Ncount=1e3 -n1e3 Detector: m1_I=7.9657e-08
+* %Test: Ncount=1e3 -n1e3 Detector: m1_I=7.9657e-08
 *
 * %Parameters
-* merge: [1]  Flag to indicate if we should merge the output in case of MPI
 * Ncount:[1]  Override the number of rays to simulate.
 *
 * %End
@@ -26,12 +25,12 @@ DEFINE INSTRUMENT Test_MCPL_output(Ncount=1e3)
 
 USERVARS
 %{
-    double flag;
+  double flag;
 %}
 
 INITIALIZE
 %{
-  mcset_ncount((int)ceil(Ncount));
+  mcset_ncount ((int)ceil (Ncount));
 %}
 
 TRACE

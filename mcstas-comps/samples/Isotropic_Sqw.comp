@@ -31,7 +31,7 @@
 * incoherent contributions you should e.g. use 'Sqw_coh' and set 'sigma_coh'
 * to the total scattering cross section. Set sigma_coh and sigma_inc to -1 to inactivate.
 *
-* The implementation will automatically nornalise S(q,w) so that S(q) -> 1 at
+* The implementation will automatically normalise S(q,w) so that S(q) -> 1 at
 * large q (parameter norm=-1). Alternatively, the S(q,w) data will be multiplied
 * by 'norm' for positive values. Use norm=0 or 1 to use the raw data as input.
 *
@@ -63,12 +63,16 @@
 *   hollow cylinder: radius x yheight and thickness>0
 *   sphere:          radius (yheight=0 thickness=0)
 *   hollow sphere:   radius and thickness>0 (yheight=0)
-*   any shape:       geometry=OFF file
+*   any shape:       geometry=OFF, PLY or STL file
 *
 *   The complex geometry option handles any closed non-convex polyhedra.
 *   It computes the intersection points of the neutron ray with the object
 *   transparently, so that it can be used like a regular sample object.
-*   It supports the OFF, PLY and NOFF file format but not COFF (colored faces).
+*   It supports the OFF (incl. NOFF, COFF), PLY and STL file formats.
+*   A mesh must be a single, closed object: the neutron path through it is
+*   taken from the first entry and exit only, so a second part of the mesh
+*   further along the path (disjoint parts, or a concave shape the path
+*   re-enters) is not seen.
 *   Such files may be generated from XYZ data using:
 *     qhull < coordinates.xyz Qx Qv Tv o > geomview.off
 *   or
@@ -126,10 +130,10 @@
 * 0.000000            ... 3.860253
 *
 * See for instance file He4_liq_coh.sqw. Such files may be obtained from e.g. INX,
-* Nathan, Lamp and IDA softwares, as well as Molecular Dynamics (nMoldyn).
+* Nathan, Lamp and IDA software, as well as Molecular Dynamics (nMoldyn).
 * When the provided S(q,w) data is obtained from the classical correlation function
 * G(r,t), which is real and symmetric in time, the 'classical=1' parameter
-* should be set in order to multiply the file data with exp(hw/2kT). Otherwise,
+* should be set in order to multiply the file data with <span class="latex">$e^{\hbar\omega/2kT}$</span>. Otherwise,
 * the S(q,w) is NOT symmetrised (classical). If the S(q,w) data set includes both
 * negative and positive energy values, setting 'classical=-1' will attempt to
 * guess what type of S(q,w) it is. The temperature can also be determined this way.
@@ -137,7 +141,7 @@
 * at high temperatures, and quantum otherwise (T  < typical mode excitations).
 * The positive energy values correspond to Stokes processes, i.e. material gains
 * energy, and neutrons loose energy. The energy range is symmetrized to allow up
-* and down scattering, taking into account detailed balance exp(-hw/2kT).
+* and down scattering, taking into account detailed balance <span class="latex">$e^{-\hbar\omega/2kT}$</span>.
 *
 * You may also generate such S(q,w) 2D files using <a href="http://ifit.mccode.org/McStas.html#mozTocId297488">iFit </a>
 *
@@ -181,7 +185,7 @@
 *
 * %VALIDATION
 * For Vanadium incoherent scattering mode, V_sample, PowderN, Single_crystal
-* and Isotropic_Sqw produce equivalent results, eventhough the two later are
+* and Isotropic_Sqw produce equivalent results, even though the two later are
 * more accurate (geometry, multiple scattering). Isotropic_Sqw gives same
 * powder patterns as PowderN, with an intensity within 20 %.
 *
@@ -204,7 +208,7 @@
 *
 * OPTIONAL PARAMETERS:
 * concentric: [1]             Indicate that this component has a hollow geometry and may contain other components. It should then be duplicated after the inside part (only for box, cylinder, sphere) [1]
-* geometry: [str]             Name of an Object File Format (OFF) or PLY file for complex geometry. The OFF/PLY file may be generated from XYZ coordinates using qhull/powercrust
+* geometry: [str]             Name of an OFF, PLY or STL file for complex geometry. An OFF file may be generated from XYZ coordinates using qhull/powercrust
 * order: [1]                  Limit multiple scattering up to given order 0:all (default), 1:single, 2:double, ...
 * verbose: [1]                Verbosity level (0:silent, 1:normal, 2:verbose, 3:debug). A verbosity>1 also computes dispersions and S(q,w) analysis.
 * d_phi: [deg]                scattering vertical angular spreading (usually the height of the next component/detector). Use 0 for full space. This is only relevant for single scattering (order=1).
@@ -218,7 +222,7 @@
 *
 * POWDER ELASTIC SCATTERING PARAMETERS (see PowderN for more details):
 * powder_Dd: [1]              global Delta_d/d spreading, or 0 if ideal.
-* powder_DW: [1]              global Debey-Waller factor, if not in |F2| or 1.
+* powder_DW: [1]              global Debye-Waller factor, if not in |F2| or 1.
 * powder_format: [no quotes]  name or definition of column indexes in file
 * powder_Vc: [AA^3]           volume of the unit cell
 * powder_barns: [1]           0 when |F2| data in powder file are fm^2, 1 when in barns (barns=1 for laz, barns=0 for lau type files).
@@ -288,8 +292,8 @@ SETTING PARAMETERS(
 /* SHARE functions:
 * void     Sqw_Data_init   (struct Sqw_Data_struct *Sqw_Data)
 * t_Table *Sqw_read_PowderN(struct Sqw_sample_struct *Sqw, t_Table sqwTable)
-* int      Sqw_search_SW(struct Sqw_Data_struct Sqw, double randnum)
-* int      Sqw_search_Q_proba_per_w(struct Sqw_Data_struct Sqw, double randnum, int index)
+* int      Sqw_search_SW(struct Sqw_Data_struct *Sqw, double randnum)
+* int      Sqw_search_Q_proba_per_w(struct Sqw_Data_struct *Sqw, double randnum, int index)
 * double   Sqw_init(struct Sqw_sample_struct *Sqw, char *file_coh, char *file_inc)
 * double   Sqw_integrate_iqSq(struct Sqw_Data_struct *Sqw_Data, double Ei)
 * void     Sqw_diagnosis(struct Sqw_sample_struct *Sqw, struct Sqw_Data_struct *Sqw_Data)
@@ -313,7 +317,7 @@ SHARE
   #define qSq               {-1,0,0,0,0,0,1, 0,0 }
 
   %include "read_table-lib"
-  %include "interoff-lib"
+  %include "mccode-mesh-lib"
 
   /* For the density of states S(w) */
   struct Sqw_W_struct {
@@ -430,8 +434,6 @@ SHARE
     Sqw_Data->q_min_file = 0;
   }
 
-  off_struct offdata;
-
   /* gaussian distribution to appply around Bragg peaks in a powder */
   double
   Sqw_powder_gauss (double x, double mean, double rms) {
@@ -512,11 +514,30 @@ SHARE
 
     flag_qSq = (Sqw->column_order[8] > 0 && Sqw->column_order[6] > 0);
 
-    MPI_MASTER (if (Sqw->column_order[0] == 4 && Sqw->barns != 0)
+    /* a |F| or |F|^2 unit (barn or fm) in the header overrides the 'powder_barns' parameter */
+    int barns = Sqw->barns; /* per file: coh and inc may differ */
+    int hdr_unit = 0;
+    char** unit = Table_ParseHeader (sqwTable.header, "column_F2", "column_F ", NULL);
+    if (unit) {
+      for (i = 0; i <= 1; i++)
+        if (unit[i] && (strstr (unit[i], "barn") || strstr (unit[i], "fm"))) {
+          int hdr_barns = strstr (unit[i], "barn") != NULL;
+          if (hdr_barns != barns)
+            MPI_MASTER (
+                printf ("Isotropic_Sqw: %s: |F|^2 unit in file header is %s, using powder_barns=%d\n", Sqw->compname, hdr_barns ? "barn" : "fm^2", hdr_barns););
+          barns = hdr_barns;
+          hdr_unit = 1;
+        }
+      for (i = 0; i <= 1; i++)
+        if (unit[i])
+          free (unit[i]);
+      free (unit);
+    }
+    MPI_MASTER (if (!hdr_unit && Sqw->column_order[0] == 4 && barns != 0)
                     printf ("Isotropic_sqw: %s: Powder file probably of type Crystallographica/Fullprof (lau)\n"
                             "WARNING:       but F2 unit is set to powder_barns=1 (barns). Intensity might be 100 times too high.\n",
                             Sqw->compname);
-                if (Sqw->column_order[0] == 17 && Sqw->barns == 0)
+                if (!hdr_unit && Sqw->column_order[0] == 17 && barns == 0)
                     printf ("Isotropic_sqw: %s: Powder file probably of type Lazy Pulver (laz)\n"
                             "WARNING:       but F2 unit is set to powder_barns=0 (fm^2). Intensity might be 100 times too low.\n",
                             Sqw->compname););
@@ -700,7 +721,7 @@ SHARE
         /* S(q) intensity is here */
         factor = list[i].j * (list[i].DWfactor ? list[i].DWfactor : 1) * Sqw->mat_rho * PI / 2 / (Sqw->type == 'c' ? Sqw->s_coh : Sqw->s_inc) * list[i].F2
                  / list[i].q / list[i].q;
-        if (Sqw->barns)
+        if (barns)
           factor *= 100;
         for (q = peak_qmin; q <= peak_qmax; q += q_step) {
           index = (long)floor (size * q / q_max);
@@ -736,7 +757,7 @@ SHARE
    *****************************************************************************/
   #pragma acc routine seq
   int
-  Sqw_search_SW (struct Sqw_Data_struct Sqw, double randnum) {
+  Sqw_search_SW (struct Sqw_Data_struct* Sqw, double randnum) {
     int index_w = 0;
 
     if (randnum < 0)
@@ -744,23 +765,23 @@ SHARE
     if (randnum > 1)
       randnum = 1;
 
-    if (Sqw.w_bins == 1)
+    if (Sqw->w_bins == 1)
       return (0);
     /* benefit from fast lookup table if exists */
-    if (Sqw.SW_lookup) {
-      index_w = Sqw.SW_lookup[(long)floor (randnum * Sqw.lookup_length)] - 1;
+    if (Sqw->SW_lookup) {
+      index_w = Sqw->SW_lookup[(long)floor (randnum * Sqw->lookup_length)] - 1;
       if (index_w < 0)
         index_w = 0;
     }
 
-    while (index_w < Sqw.w_bins && (&(Sqw.SW[index_w]) != NULL) && (randnum > Sqw.SW[index_w].cumul_proba))
+    while (index_w < Sqw->w_bins && (&(Sqw->SW[index_w]) != NULL) && (randnum > Sqw->SW[index_w].cumul_proba))
       index_w++;
-    if (index_w >= Sqw.w_bins)
-      index_w = Sqw.w_bins - 1;
+    if (index_w >= Sqw->w_bins)
+      index_w = Sqw->w_bins - 1;
 
-    if (&(Sqw.SW[index_w]) == NULL) {
+    if (&(Sqw->SW[index_w]) == NULL) {
       printf ("Isotropic_Sqw: Warning: No corresponding value in the SW. randnum too big.\n");
-      printf ("  index_w=%i ; randnum=%f ; Sqw.SW[index_w-1].cumul_proba=%f (Sqw_search_SW)\n", index_w, randnum, Sqw.SW[index_w - 1].cumul_proba);
+      printf ("  index_w=%i ; randnum=%f ; Sqw->SW[index_w-1].cumul_proba=%f (Sqw_search_SW)\n", index_w, randnum, Sqw->SW[index_w - 1].cumul_proba);
       return index_w - 1;
     } else
       return (index_w);
@@ -775,7 +796,7 @@ SHARE
    *****************************************************************************/
   #pragma acc routine seq
   int
-  Sqw_search_Q_proba_per_w (struct Sqw_Data_struct Sqw, double randnum, int index_w) {
+  Sqw_search_Q_proba_per_w (struct Sqw_Data_struct* Sqw, double randnum, int index_w) {
     int index_q = 0;
 
     if (randnum < 0)
@@ -784,19 +805,19 @@ SHARE
       randnum = 1;
 
     /* benefit from fast lookup table if exists */
-    if (Sqw.QW_lookup && Sqw.QW_lookup[index_w]) {
-      index_q = Sqw.QW_lookup[index_w][(long)floor (randnum * Sqw.lookup_length)] - 1;
+    if (Sqw->QW_lookup && Sqw->QW_lookup[index_w]) {
+      index_q = Sqw->QW_lookup[index_w][(long)floor (randnum * Sqw->lookup_length)] - 1;
       if (index_q < 0)
         index_q = 0;
     }
 
-    while (index_q < Sqw.q_bins && (&(Sqw.SQW[index_w][index_q]) != NULL) && (randnum > Sqw.SQW[index_w][index_q].cumul_proba)) {
+    while (index_q < Sqw->q_bins && (&(Sqw->SQW[index_w][index_q]) != NULL) && (randnum > Sqw->SQW[index_w][index_q].cumul_proba)) {
       index_q++;
     }
-    if (index_q >= Sqw.q_bins)
-      index_q = Sqw.q_bins - 1;
+    if (index_q >= Sqw->q_bins)
+      index_q = Sqw->q_bins - 1;
 
-    if (&(Sqw.SQW[index_w][index_q]) == NULL)
+    if (&(Sqw->SQW[index_w][index_q]) == NULL)
       return -1;
     else
       return (index_q);
@@ -1597,10 +1618,7 @@ SHARE
       T = 0; /* unrealistic */
     if (!T_file && T) {
       MPI_MASTER (
-        if (Sqw->verbose_output > 0) {
-	  printf ("Isotropic_Sqw: %s: Temperature computed from S(q,w) data from %s is T=%g [K].\n", Sqw->compname, file, T);
-	}
-      );
+          if (Sqw->verbose_output > 0) { printf ("Isotropic_Sqw: %s: Temperature computed from S(q,w) data from %s is T=%g [K].\n", Sqw->compname, file, T); });
     }
 
     if (Sqw->Temperature == 0) {
@@ -1909,7 +1927,7 @@ SHARE
       int i;
       for (i = 0; i < Sqw->lookup_length; i++) {
         double w = (double)i / (double)Sqw->lookup_length; /* a random number tabulated value */
-        SW_lookup[i] = Sqw_search_SW (*Sqw_Data, w);
+        SW_lookup[i] = Sqw_search_SW (Sqw_Data, w);
       }
       Sqw_Data->SW_lookup = SW_lookup;
     }
@@ -1933,7 +1951,7 @@ SHARE
           int i;
           for (i = 0; i < Sqw->lookup_length; i++) {
             double w = (double)i / (double)Sqw->lookup_length; /* a random number tabulated value */
-            QW_lookup[index_w][i] = Sqw_search_Q_proba_per_w (*Sqw_Data, w, index_w);
+            QW_lookup[index_w][i] = Sqw_search_Q_proba_per_w (Sqw_Data, w, index_w);
           }
         }
       }
@@ -2012,7 +2030,7 @@ DECLARE
 %{
   struct Sqw_sample_struct VarSqw;
   int* columns;
-  off_struct offdata;
+  mccode_mesh_struct mesh;
 %}
 
 /*****************************************************************************/
@@ -2031,10 +2049,17 @@ INITIALIZE
     fprintf (stderr, "Error: You are attempting to use an OFF geometry without -DUSE_OFF. You will need to recompile with that define set!\n");
     exit (-1);
     #else
-    if (off_init (geometry, xwidth, yheight, zdepth, 0, &offdata)) {
+    if (mccode_mesh_init_fit (geometry, xwidth, yheight, zdepth, 1, MCCODE_MESH_PROPS_IGNORE, &mesh)) {
       VarSqw.shape = 3;
       thickness = 0;
       concentric = 0;
+    } else {
+      fprintf (stderr, "Isotropic_Sqw: %s: can not use the geometry file %s. Aborting.\n", NAME_CURRENT_COMP, geometry);
+      exit (-1);
+    }
+    if (!mccode_mesh_check_closed (&mesh)) {
+      fprintf (stderr, "Isotropic_Sqw: %s: the mesh %s is not closed or folds back onto itself (see the error above). Aborting.\n", NAME_CURRENT_COMP, geometry);
+      exit (-1);
     }
     #endif
   } else if (xwidth && yheight && zdepth)
@@ -2215,10 +2240,11 @@ TRACE
   int flag_ishollow = 0;
   double solid_angle = 0;
   double my_t = 0;
+  double my_s = 0; /* per-neutron scattering cross section, not shared (GPU race) */
   double p_mult = 1;
   double mc_trans, p_trans, mc_scatt;
   double coh = 0, inc = 0;
-  struct Sqw_Data_struct Data_sqw;
+  struct Sqw_Data_struct* Data_sqw;
   double d_phi_thread = d_phi;
 
   char type;
@@ -2238,10 +2264,10 @@ TRACE
 
   #ifdef OPENACC
   #ifdef USE_OFF
-  off_struct thread_offdata = offdata;
+  mccode_mesh_struct thread_mesh = mesh;
   #endif
   #else
-  #define thread_offdata offdata
+  #define thread_mesh mesh
   #endif
 
   do { /* Main interaction loop. Ends with intersect=0 */
@@ -2257,7 +2283,7 @@ TRACE
           intersect = sphere_intersect (&t0, &t3, x, y, z, vx, vy, vz, radius);
         #ifdef USE_OFF
         else if (VarSqw.shape == 3)
-          intersect = off_intersect (&t0, &t3, NULL, NULL, x, y, z, vx, vy, vz, 0, 0, 0, thread_offdata);
+          intersect = mccode_mesh_entry_exit (&thread_mesh, coords_set (x, y, z), coords_set (vx, vy, vz), &t0, &t3, NULL);
         #endif
       } else {
         if (VarSqw.shape == 0)
@@ -2270,7 +2296,7 @@ TRACE
           intersect = sphere_intersect (&t0, &t3, x, y, z, vx, vy, vz, radius - thickness);
         #ifdef USE_OFF
         else if (VarSqw.shape == 3)
-          intersect = off_intersect (&t0, &t3, NULL, NULL, x, y, z, vx, vy, vz, 0, 0, 0, thread_offdata);
+          intersect = mccode_mesh_entry_exit (&thread_mesh, coords_set (x, y, z), coords_set (vx, vy, vz), &t0, &t3, NULL);
         #endif
       }
     } else
@@ -2339,6 +2365,7 @@ TRACE
         break;
       }
 
+      #pragma acc atomic
       VarSqw.neutron_enter++;
       p_mult = 1;
       if (!v) {
@@ -2355,6 +2382,7 @@ TRACE
 
       if (v <= 0) {
         printf ("Isotropic_Sqw: %s: ERROR: Null velocity !\n", NAME_CURRENT_COMP);
+        #pragma acc atomic
         VarSqw.neutron_removed++;
         ABSORB; /* should never occur */
       }
@@ -2380,22 +2408,23 @@ TRACE
         coh = 0;
       if (inc < 0)
         inc = 0;
-      VarSqw.my_s = (VarSqw.mat_rho * 100 * (coh + inc));
+      my_s = (VarSqw.mat_rho * 100 * (coh + inc));
 
-      my_t = my_a + VarSqw.my_s; /* total scattering Xsect */
+      my_t = my_a + my_s; /* total scattering Xsect */
       if (my_t <= 0) {
         if (VarSqw.neutron_removed < VarSqw.maxloop)
           printf ("Isotropic_Sqw: %s: ERROR: Null total cross section %g. Removing event.\n", NAME_CURRENT_COMP, my_t);
+        #pragma acc atomic
         VarSqw.neutron_removed++;
         ABSORB; /* should never occur */
-      } else if (VarSqw.my_s <= 0) {
+      } else if (my_s <= 0) {
         if (VarSqw.verbose_output > 1 && VarSqw.neutron_removed < VarSqw.maxloop)
-          printf ("Isotropic_Sqw: %s: Warning: Null scattering cross section %g. Ignoring.\n", NAME_CURRENT_COMP, VarSqw.my_s);
-        VarSqw.my_s = 0;
+          printf ("Isotropic_Sqw: %s: Warning: Null scattering cross section %g. Ignoring.\n", NAME_CURRENT_COMP, my_s);
+        my_s = 0;
       }
 
       /* Proba of scattering vs absorption (integrating along the whole trajectory) */
-      ws = VarSqw.my_s / my_t;  /* (inc+coh)/(inc+coh+abs) */
+      ws = my_s / my_t;         /* (inc+coh)/(inc+coh+abs) */
       d_path = v * (dt0 + dt2); /* total path lenght in sample */
       /* Proba of transmission/interaction along length d_path */
       p_trans = exp (-my_t * d_path);
@@ -2404,7 +2433,7 @@ TRACE
       flag = 0; /* flag used for propagation to exit point before ending */
 
       /* are we next to the exit ? probably no scattering (avoid rounding errors) */
-      if (VarSqw.my_s * d_path <= 4e-7) {
+      if (my_s * d_path <= 4e-7) {
         flag = 1; /* No interaction before the exit */
       }
       /* force a given fraction of the beam to scatter */
@@ -2450,8 +2479,11 @@ TRACE
     if (intersect) { /* scattering event */
       double kf = 0, kf1, kf2;
       /* mean scattering probability and absorption fraction */
-      VarSqw.mean_scatt += (1 - exp (-VarSqw.my_s * d_path)) * p;
+      #pragma acc atomic
+      VarSqw.mean_scatt += (1 - exp (-my_s * d_path)) * p;
+      #pragma acc atomic
       VarSqw.mean_abs += (1 - ws) * p;
+      #pragma acc atomic
       VarSqw.psum_scatt += p;
 
       /* Decaying exponential distribution of the path length before scattering */
@@ -2499,16 +2531,16 @@ TRACE
         } else {
           /* CASE 1b: incoherent Sqw from file */
           if (VarSqw.Data_inc.intensity) {
-            Data_sqw = VarSqw.Data_inc;
+            Data_sqw = &VarSqw.Data_inc;
             if (!type)
               type = 'i';
             flag = 1;
           }
         }
-      } else if (VarSqw.s_coh > 0 && tmp_rand > VarSqw.s_inc) {
+      } else if (VarSqw.s_coh > 0 && tmp_rand >= inc) {
         if (VarSqw.Data_coh.intensity) {
           /* CASE2: coherent case */
-          Data_sqw = VarSqw.Data_coh;
+          Data_sqw = &VarSqw.Data_coh;
           if (!type)
             type = 'c';
           flag = 1;
@@ -2527,22 +2559,22 @@ TRACE
           /* energy index for rand > cumul SW */
           index_w = Sqw_search_SW (Data_sqw, tmp_rand);
           VarSqw.rw = (double)index_w;
-          if (index_w >= 0 && &(Data_sqw.SW[index_w]) != NULL) {
-            if (Data_sqw.w_bins > 1) {
+          if (index_w >= 0 && Data_sqw->SW != NULL) {
+            if (Data_sqw->w_bins > 1) {
               double w1, w2;
               if (index_w > 0) { /* interpolate linearly energy */
-                ratio_w = (tmp_rand - Data_sqw.SW[index_w - 1].cumul_proba) / (Data_sqw.SW[index_w].cumul_proba - Data_sqw.SW[index_w - 1].cumul_proba);
+                ratio_w = (tmp_rand - Data_sqw->SW[index_w - 1].cumul_proba) / (Data_sqw->SW[index_w].cumul_proba - Data_sqw->SW[index_w - 1].cumul_proba);
                 /* ratio_w=0 omega[index_w-1], ratio=1 omega[index] */
-                w1 = Data_sqw.SW[index_w - 1].omega;
-                w2 = Data_sqw.SW[index_w].omega;
+                w1 = Data_sqw->SW[index_w - 1].omega;
+                w2 = Data_sqw->SW[index_w].omega;
               } else { /* index_w = 0 interpolate to 0 energy */
                 /* ratio_w=0 omega=0, ratio=1 omega[index] */
-                w1 = Data_sqw.SW[index_w].omega;
-                w2 = Data_sqw.SW[index_w + 1].omega;
-                if (!w2 && index_w + 1 < Data_sqw.w_bins)
-                  w2 = Data_sqw.SW[index_w + 1].omega;
-                if (Data_sqw.w_bins && Data_sqw.SW[index_w].cumul_proba) {
-                  ratio_w = tmp_rand / Data_sqw.SW[index_w].cumul_proba;
+                w1 = Data_sqw->SW[index_w].omega;
+                w2 = Data_sqw->SW[index_w + 1].omega;
+                if (!w2 && index_w + 1 < Data_sqw->w_bins)
+                  w2 = Data_sqw->SW[index_w + 1].omega;
+                if (Data_sqw->w_bins && Data_sqw->SW[index_w].cumul_proba) {
+                  ratio_w = tmp_rand / Data_sqw->SW[index_w].cumul_proba;
                 } else
                   ratio_w = 0;
               }
@@ -2553,7 +2585,7 @@ TRACE
               omega = (1 - ratio_w) * w1 + ratio_w * w2;
             } else {
               ratio_w = 0;
-              omega = Data_sqw.SW[index_w].omega;
+              omega = Data_sqw->SW[index_w].omega;
             }
           } else {
             if (VarSqw.verbose_output >= 3 && VarSqw.neutron_removed < VarSqw.maxloop)
@@ -2568,44 +2600,45 @@ TRACE
           index_q = Sqw_search_Q_proba_per_w (Data_sqw, tmp_rand, index_w);
           VarSqw.rq = (double)index_q;
 
-          if (index_q >= 0 && &(Data_sqw.SQW[index_w]) != NULL) {
-            if (Data_sqw.q_bins > 1 && index_q > 0) {
-              if (index_w > 0 && Data_sqw.w_bins > 1) {
+          if (index_q >= 0 && Data_sqw->SQW != NULL) {
+            if (Data_sqw->q_bins > 1 && index_q > 0) {
+              if (index_w > 0 && Data_sqw->w_bins > 1) {
                 /* bilinear interpolation on - side: index_w > 0, index_q > 0 */
-                ratio_q = (tmp_rand - Data_sqw.SQW[index_w][index_q - 1].cumul_proba)
-                          / (Data_sqw.SQW[index_w][index_q].cumul_proba - Data_sqw.SQW[index_w][index_q - 1].cumul_proba);
-                q22 = Data_sqw.SQW[index_w][index_q].Q;
-                q11 = Data_sqw.SQW[index_w - 1][index_q - 1].Q;
-                q21 = Data_sqw.SQW[index_w][index_q - 1].Q;
-                q12 = Data_sqw.SQW[index_w - 1][index_q].Q;
+                ratio_q = (tmp_rand - Data_sqw->SQW[index_w][index_q - 1].cumul_proba)
+                          / (Data_sqw->SQW[index_w][index_q].cumul_proba - Data_sqw->SQW[index_w][index_q - 1].cumul_proba);
+                q22 = Data_sqw->SQW[index_w][index_q].Q;
+                q11 = Data_sqw->SQW[index_w - 1][index_q - 1].Q;
+                q21 = Data_sqw->SQW[index_w][index_q - 1].Q;
+                q12 = Data_sqw->SQW[index_w - 1][index_q].Q;
                 if (ratio_q < 0)
                   ratio_q = 0;
                 else if (ratio_q > 1)
                   ratio_q = 1;
                 q = (1 - ratio_w) * (1 - ratio_q) * q11 + ratio_w * (1 - ratio_q) * q21 + ratio_w * ratio_q * q22 + (1 - ratio_w) * ratio_q * q12;
               } else { /* bilinear interpolation on + side: index_w=0, index_q > 0 */
-                ratio_q = (tmp_rand - Data_sqw.SQW[index_w][index_q - 1].cumul_proba)
-                          / (Data_sqw.SQW[index_w][index_q].cumul_proba - Data_sqw.SQW[index_w][index_q - 1].cumul_proba);
-                q11 = Data_sqw.SQW[index_w][index_q - 1].Q;
-                q12 = Data_sqw.SQW[index_w][index_q].Q;
+                ratio_q = (tmp_rand - Data_sqw->SQW[index_w][index_q - 1].cumul_proba)
+                          / (Data_sqw->SQW[index_w][index_q].cumul_proba - Data_sqw->SQW[index_w][index_q - 1].cumul_proba);
+                q11 = Data_sqw->SQW[index_w][index_q - 1].Q;
+                q12 = Data_sqw->SQW[index_w][index_q].Q;
                 if (ratio_q < 0)
                   ratio_q = 0;
                 else if (ratio_q > 1)
                   ratio_q = 1;
-                if (index_w < Data_sqw.w_bins - 1 && Data_sqw.w_bins > 1) {
-                  q22 = Data_sqw.SQW[index_w + 1][index_q].Q;
-                  q21 = Data_sqw.SQW[index_w + 1][index_q - 1].Q;
+                if (index_w < Data_sqw->w_bins - 1 && Data_sqw->w_bins > 1) {
+                  q22 = Data_sqw->SQW[index_w + 1][index_q].Q;
+                  q21 = Data_sqw->SQW[index_w + 1][index_q - 1].Q;
                   q = (1 - ratio_w) * (1 - ratio_q) * q11 + ratio_w * (1 - ratio_q) * q21 + ratio_w * ratio_q * q22 + (1 - ratio_w) * ratio_q * q12;
                 } else {
                   q = (1 - ratio_q) * q11 + ratio_q * q12;
                 }
               }
             } else {
-              q = Data_sqw.SQW[index_w][index_q].Q;
+              q = Data_sqw->SQW[index_w][index_q].Q;
             }
           } else {
             if (VarSqw.verbose_output >= 3 && VarSqw.neutron_removed < VarSqw.maxloop)
               printf ("Isotropic_Sqw: %s: Warning: No suitable q transfer for w=%g.\n", NAME_CURRENT_COMP, omega);
+            #pragma acc atomic
             VarSqw.neutron_removed++;
             continue; /* no Q value for this w choice */
           }
@@ -2616,6 +2649,7 @@ TRACE
           if (!solve_2nd_order (&kf1, &kf2, 1, 0, -k * k + VarSqw.sqSE2K * omega)) {
             if (VarSqw.verbose_output >= 3 && VarSqw.neutron_removed < VarSqw.maxloop)
               printf ("Isotropic_Sqw: %s: Warning: imaginary root for w=%g q=%g Ei=%g (triangle can not close)\n", NAME_CURRENT_COMP, omega, q, Ei);
+            #pragma acc atomic
             VarSqw.neutron_removed++;
             continue; /* all roots are imaginary */
           }
@@ -2643,6 +2677,7 @@ TRACE
             printf ("Isotropic_Sqw: %s: Warning: No scattering [q,w] conditions\n"
                     "               last try (%i): type=%c w=%g q=%g cos(theta)=%g k=%g\n",
                     NAME_CURRENT_COMP, VarSqw.maxloop, (type ? type : '-'), omega, q, costheta, k);
+          #pragma acc atomic
           VarSqw.neutron_removed++;
           if (order && SCATTERED != order)
             ABSORB;
@@ -2717,10 +2752,13 @@ TRACE
 
       } /* end if (flag) */
 
+      #pragma acc atomic
       VarSqw.neutron_exit++;
       p *= p_mult;
-      if (p_mult > 1)
+      if (p_mult > 1) {
+        #pragma acc atomic
         VarSqw.neutron_pmult++;
+      }
 
       /* test for a given multiple order */
       if (order && SCATTERED >= order) {
@@ -2744,14 +2782,19 @@ TRACE
   if (SCATTERED) {
 
     if (SCATTERED == 1) {
-      if (type == 'c')
+      if (type == 'c') {
+        #pragma acc atomic
         VarSqw.single_coh += p;
-      else
+      } else {
+        #pragma acc atomic
         VarSqw.single_inc += p;
+      }
       VarSqw.dq = sqrt ((kf_x - ki_x) * (kf_x - ki_x) + (kf_y - ki_y) * (kf_y - ki_y) + (kf_z - ki_z) * (kf_z - ki_z));
       VarSqw.dw = VS2E * (vf * vf - vi * vi);
-    } else
+    } else {
+      #pragma acc atomic
       VarSqw.multi += p;
+    }
 
   } else
     VarSqw.dq = VarSqw.dw = 0;
@@ -2801,27 +2844,22 @@ FINALLY
     mc_MPI_Sum (&VarSqw.multi, 1);
   }
   #endif
-  MPI_MASTER(
-    if (VarSqw.neutron_removed)
-      printf("Isotropic_Sqw: %s: %li neutron events (out of %li) that should have\n"
-             "               scattered were transmitted because scattering conditions\n"
-             "WARNING        could not be satisfied after %i tries.\n",
-            NAME_CURRENT_COMP, VarSqw.neutron_removed,
-            VarSqw.neutron_exit+VarSqw.neutron_removed, VarSqw.maxloop);
-    if (VarSqw.neutron_pmult)
-      printf("Isotropic_Sqw: %s: %li neutron events (out of %li) reached\n"
-             "WARNING        unrealistic weight. The S(q,w) norm might be too high.\n",
-            NAME_CURRENT_COMP, VarSqw.neutron_pmult, VarSqw.neutron_exit);
+  MPI_MASTER (if (VarSqw.neutron_removed) printf ("Isotropic_Sqw: %s: %li neutron events (out of %li) that should have\n"
+                                                  "               scattered were transmitted because scattering conditions\n"
+                                                  "WARNING        could not be satisfied after %i tries.\n",
+                                                  NAME_CURRENT_COMP, VarSqw.neutron_removed, VarSqw.neutron_exit + VarSqw.neutron_removed, VarSqw.maxloop);
+              if (VarSqw.neutron_pmult) printf ("Isotropic_Sqw: %s: %li neutron events (out of %li) reached\n"
+                                                "WARNING        unrealistic weight. The S(q,w) norm might be too high.\n",
+                                                NAME_CURRENT_COMP, VarSqw.neutron_pmult, VarSqw.neutron_exit);
 
-    if (VarSqw.verbose_output >= 1 && VarSqw.psum_scatt > 0) {
-      printf ("Isotropic_Sqw: %s: Scattering fraction=%g of incoming intensity\n"
-	      "               Absorption fraction           =%g\n",
-	      NAME_CURRENT_COMP, VarSqw.mean_scatt / VarSqw.psum_scatt, VarSqw.mean_abs / VarSqw.psum_scatt);
-      printf ("               Single   scattering intensity =%g (coh=%g inc=%g)\n"
-	      "               Multiple scattering intensity =%g\n",
-	      VarSqw.single_coh + VarSqw.single_inc, VarSqw.single_coh, VarSqw.single_inc, VarSqw.multi);
-    }
-  );
+              if (VarSqw.verbose_output >= 1 && VarSqw.psum_scatt > 0) {
+                printf ("Isotropic_Sqw: %s: Scattering fraction=%g of incoming intensity\n"
+                        "               Absorption fraction           =%g\n",
+                        NAME_CURRENT_COMP, VarSqw.mean_scatt / VarSqw.psum_scatt, VarSqw.mean_abs / VarSqw.psum_scatt);
+                printf ("               Single   scattering intensity =%g (coh=%g inc=%g)\n"
+                        "               Multiple scattering intensity =%g\n",
+                        VarSqw.single_coh + VarSqw.single_inc, VarSqw.single_coh, VarSqw.single_inc, VarSqw.multi);
+              });
   /* end FINALLY */
 %}
 /*****************************************************************************/
@@ -2886,7 +2924,7 @@ MCDISPLAY
       circle ("xz", 0, 0, 0, radius);
       circle ("yz", 0, 0, 0, radius);
     } else if (VarSqw.shape == 3) { /* OFF file */
-      off_display (offdata);
+      mccode_mesh_display (&mesh);
     }
   }
   /* end MCDISPLAY */

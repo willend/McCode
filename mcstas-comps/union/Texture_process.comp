@@ -15,7 +15,7 @@
 * %D
 *
 * Part of the Union components, a set of components that work together and thus
-* seperates geometry and physics within McStas.
+* separates geometry and physics within McStas.
 * The use of this component requires other components to be used.
 *
 * This component deals with the coherent elastic scattering on a textured material.
@@ -33,7 +33,7 @@
 * packing_factor:    [1]      How dense is the material compared to optimal 0-1
 * interact_fraction: [1]      How large a part of the scattering events should use this process 0-1 (sum of all processes in material = 1)
 * crystal_fn:        [s]      Path to a file (.laz) containing crystallographic and physical information
-* fcoef_fn:          [s]      Path to a text file containing the Fourier coefficients of the ODF. It must have five columns: l m n Real(Clmn) Imag(Clmn)
+* fcoef_fn:          [s]      Path to a text file containing the Fourier coefficients of the ODF. It must have five columns: l m n Real(Column) Imag(Column)
 * lmax_user:         [1]      Cut-off for the Fourier series. If negative, the program uses all the coefficients provided in the file fcoef_fn
 * maxNeutronSaved:   [1]      Maximum number of neutron cross sections saved for reusing
 * barns:             [1]      Flag to indicate if |F|^2 from 'crystal_fn' is in barns or fm^2. barns=1 for laz and isotropic constant elastic scattering (reflections=NULL), barns=0 for lau type files
@@ -62,7 +62,6 @@ SHARE
   %include "union-lib"
 
   %include "read_table-lib"
-  %include "interoff-lib"
 
   #ifndef TEXTURE_PROCESS_DECL
   #define TEXTURE_PROCESS_DECL
@@ -143,6 +142,7 @@ SHARE
   struct hkl_info_struct_texture {
     // data structures
     int num_hkl;                   // Number of reflections hkl taken into account
+    int flag_barns;                // 1: F2 in barns, 0: in fm^2
     int num_hkl_scatt;             // Number of possible reflections hkl (below Bragg cutoff)
     struct hkl_data_texture* list; // Reflection array
     struct legendre* lgdr;         // structure with precomputed spherical harmonics
@@ -200,7 +200,7 @@ SHARE
   int precomputeUpsilon_l (struct hkl_data_texture* L, struct legendre* lgdr);
   int computeV (struct fourier_coef* fc, struct legendre* lgdr, struct hkl_data_texture* L);
   // sampling
-  int sampleKprime_hkl (double* kf, double* ki, struct hkl_data_texture* L, struct legendre* lgdr);
+  int sampleKprime_hkl (double* kf, double* ki, struct hkl_data_texture* L, struct legendre* lgdr, _class_particle* _particle);
   double probPhiq (double ctq, double phiq, struct hkl_data_texture* L, struct legendre* lgdr);
   double probPhiqImag (double ctq, double phiq, struct hkl_data_texture* L, struct legendre* lgdr);
   int precomputeProbPhiq (struct hkl_data_texture* L, struct legendre* lgdr);
@@ -665,7 +665,7 @@ SHARE
   ////////////////////////////////
 
   int
-  sampleKprime_hkl (double* kf, double* ki, struct hkl_data_texture* L, struct legendre* lgdr) {
+  sampleKprime_hkl (double* kf, double* ki, struct hkl_data_texture* L, struct legendre* lgdr, _class_particle* _particle) {
     int it, i, is, j;
     double xi, kdg;
     // modulus of ki and local orthonormal basis containing ki, (t1,t2,kih)
@@ -1081,9 +1081,6 @@ SHARE
                                  "column_j", "Delta_d/d", "lattice_a ", "lattice_b ", "lattice_c ", "lattice_aa", "lattice_bb", "lattice_cc", "nb_atoms",
                                  "multiplicity", NULL);
 
-    printf ("l0\n");
-    fflush (stderr);
-
     if (parsing) {
       if (parsing[0] && !info->sigma_a)
         info->sigma_a = atof (parsing[0]);
@@ -1103,6 +1100,14 @@ SHARE
         info->column_order[3] = atoi (parsing[7]);
       if (parsing[8])
         info->column_order[4] = atoi (parsing[8]);
+      /* a |F| or |F|^2 unit (barn or fm) in the header overrides the 'barns' parameter */
+      for (i = 7; i <= 8; i++) /* column_F, column_F2 */
+        if (parsing[i] && (strstr (parsing[i], "barn") || strstr (parsing[i], "fm"))) {
+          int hdr_barns = strstr (parsing[i], "barn") != NULL;
+          if (hdr_barns != info->flag_barns)
+            MPI_MASTER (printf ("Texture_process: %s: |F|^2 unit in file header is %s, using barns=%d\n", SC_file, hdr_barns ? "barn" : "fm^2", hdr_barns););
+          info->flag_barns = hdr_barns;
+        }
       if (parsing[9])
         info->column_order[5] = atoi (parsing[9]);
       if (parsing[10] && info->m_delta_d_d < 0)
@@ -1130,9 +1135,6 @@ SHARE
       }
       free (parsing);
     }
-
-    printf ("l1\n");
-    fflush (stderr);
 
     if (nb_atoms > 1) {
       info->sigma_a *= nb_atoms;
@@ -1196,9 +1198,6 @@ SHARE
       return (0);
     }
 
-    printf ("l2\n");
-    fflush (stderr);
-
     // when lengths a,b,c + angles are given (instead of vectors a,b,c)
     if (info->m_aa && info->m_bb && info->m_cc) {
       double as, bs, cs;
@@ -1253,19 +1252,18 @@ SHARE
       info->m_cz = cs;
       */
 
-      // miguel
-      info->m_ax = as * sin (0.5 * info->m_cc * DEG2RAD);
-      info->m_ay = as * cos (0.5 * info->m_cc * DEG2RAD);
+      // miguel: a and b in the xy-plane, symmetric about y; z along c*.
+      // c from a.c = as*cs*cos(beta) and b.c = bs*cs*cos(alpha).
+      double h = 0.5 * info->m_cc * DEG2RAD;
+      info->m_ax = as * sin (h);
+      info->m_ay = as * cos (h);
       info->m_az = 0;
-      info->m_bx = -as * sin (0.5 * info->m_cc * DEG2RAD);
-      info->m_by = as * cos (0.5 * info->m_cc * DEG2RAD);
+      info->m_bx = -bs * sin (h);
+      info->m_by = bs * cos (h);
       info->m_bz = 0;
-      info->m_cx = 0;
-      info->m_cy = 0;
-      info->m_cz = cs;
-
-      printf ("l3\n");
-      fflush (stderr);
+      info->m_cx = cs * (cos (info->m_bb * DEG2RAD) - cos (info->m_aa * DEG2RAD)) / (2 * sin (h));
+      info->m_cy = cs * (cos (info->m_aa * DEG2RAD) + cos (info->m_bb * DEG2RAD)) / (2 * cos (h));
+      info->m_cz = sqrt (cs * cs - info->m_cx * info->m_cx - info->m_cy * info->m_cy);
 
       printf ("Texture: %s structure a=%g b=%g c=%g aa=%g bb=%g cc=%g ", (flag ? "INC" : SC_file), as, bs, cs, info->m_aa, info->m_bb, info->m_cc);
     } else {
@@ -1422,7 +1420,7 @@ SHARE
 
     printf ("readCoef: %s\n", filename);
 
-    filep = fopen (filename, "r");
+    filep = Open_File (filename, "r", NULL);
     if (!filep) {
       printf ("readFourierCoef: fourier coefficient file\n");
       printf ("%s\n", filename);
@@ -2072,7 +2070,8 @@ SHARE
   // Function for calculating my, the inverse penetration depth (for only this scattering process).
   // The input for this function and its order may not be changed, but the names may be updated.
   int
-  Texture_physics_my (double* my, double* k_initial, union data_transfer_union data_transfer, struct focus_data_struct* focus_data, _class_particle* _particle) {
+  Texture_physics_my (double* my, _class_particle* _particle, union data_transfer_union data_transfer, struct focus_data_struct* focus_data) {
+    double k_initial[3] = { V2K * _particle->vx, V2K * _particle->vy, V2K * _particle->vz };
     int i, is;
     // k_initial is a pointer to a simple vector with 3 doubles, k[0], k[1], k[2] (wavevector)
     double kix = k_initial[0];
@@ -2174,8 +2173,9 @@ SHARE
 
   // Function that provides description of a basic scattering event.
   int
-  Texture_physics_scattering (double* k_final, double* k_initial, double* weight, union data_transfer_union data_transfer, struct focus_data_struct* focus_data,
-                              _class_particle* _particle) {
+  Texture_physics_scattering (_class_particle* _particle, union data_transfer_union data_transfer, struct focus_data_struct* focus_data) {
+    double k_initial[3] = { V2K * _particle->vx, V2K * _particle->vy, V2K * _particle->vz };
+    double k_final[3];
     int i, is, j, num_hkl_scatt;
     double r, sum, accum, *cumProb_hkl; /* Locals */
     double kf[3];                       /* Final wave vector (local) */
@@ -2279,7 +2279,7 @@ SHARE
     }
 
     // sampling kprime
-    sampleKprime_hkl (kf, k_initial, L + j, lgdr);
+    sampleKprime_hkl (kf, k_initial, L + j, lgdr, _particle);
 
     /* Adjust neutron weight (see manual for explanation). */
     //*weight *= T[j].xsect*hkl_info->coh_refl/(hkl_info->cohMu*T[j].refl);
@@ -2298,6 +2298,7 @@ SHARE
     k_final[1] = kf[1];
     k_final[2] = kf[2];
 
+    union_particle_set_wavevector (_particle, k_final);
     return 1;
   };
 
@@ -2356,6 +2357,7 @@ INITIALIZE
 
   // first neutron is new
   hkl_info_texture.new = 1;
+  hkl_info_texture.flag_barns = barns;
 
   // initialize data
   if (initData (fcoef_fn, crystal_fn, &hkl_info_texture, maxNeutronSaved)) {
@@ -2369,7 +2371,7 @@ INITIALIZE
   // Cross-sections are in barns = 10**-28 m**2, and unit cell volumes are
   // in AA**3 = 10**-30 m**3. Hence a factor of 100 is used to convert
   // scattering lengths to m**-1
-  if (barns) {
+  if (hkl_info_texture.flag_barns) {
     hkl_info_texture.xs2mu *= 100;
   }
   printf ("xs2mu = %.6e\n", hkl_info_texture.xs2mu);
@@ -2401,7 +2403,7 @@ INITIALIZE
   }
 
   // Initialize done in the component
-  Texture_storage.barns_setting = barns;
+  Texture_storage.barns_setting = hkl_info_texture.flag_barns;
   Texture_storage.pack = packing_factor;
   Texture_storage.hkl_info_storage = &hkl_info_texture;
 
@@ -2448,7 +2450,7 @@ FINALLY
   printf ("numReused: %.6e\n", hkl_info->numReused);
   // print rejection statistics
   FILE* filep = fopen ("rejectioStatistics.txt", "w");
-  if (!filep) {
+  if (filep) {
     struct hkl_data_texture* L = hkl_info->list;
     for (i = 0; i < hkl_info->num_hkl; i++) {
       fprintf (filep, "%d %d %d %.6e %.6e\n", L[i].h, L[i].k, L[i].l, L[i].numReject, L[i].numScatt);

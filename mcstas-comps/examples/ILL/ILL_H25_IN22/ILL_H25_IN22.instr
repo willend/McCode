@@ -19,7 +19,7 @@
 * This instrument is a model of IN22@ILL with PG002 monochromator/analyzer,
 * installed at the end of the H25 supermirror thermal guide.
 *
-* %Example: KI=3.84 QM=1 Sqw_coh=V.lau Detector: Sample_Cradle_I=4.5e+07
+* %Test: KI=3.84 QM=1 Sqw_coh=V.lau Detector: Sample_Cradle_I=4.5e+07
 *
 * %Parameters
 * m: [1]        m-value of guide coating (H14/H142)
@@ -54,9 +54,9 @@ DEFINE INSTRUMENT ILL_H25_IN22( m=2, KI=3.84, QM=1.0, EN=0.0, verbose=1, WM=0.15
 
 INITIALIZE
 %{
-  lambda=2*PI/KI;
-  dlambda=lambda*0.015;
-  printf("%s: Incoming wavelength lambda=%g [Angs]\n", NAME_INSTRUMENT, lambda);
+  lambda = 2 * PI / KI;
+  dlambda = lambda * 0.015;
+  printf ("%s: Incoming wavelength lambda=%g [Angs]\n", NAME_INSTRUMENT, lambda);
 %}
 /* end of INITIALIZE */
 

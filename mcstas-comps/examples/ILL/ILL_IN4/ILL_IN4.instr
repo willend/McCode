@@ -43,7 +43,7 @@
 * background.
 *
 * Monochromators:
-* PG       002 DM=3.355 AA (Highly Oriented Pyrolythic Graphite)
+* PG       002 DM=3.355 AA (Highly Oriented Pyrolytic Graphite)
 * PG       004 DM=1.677 AA (used for lambda=1.1)
 * PG       006 DM=1.118 AA
 * Cu       220 DM=1.278 AA
@@ -67,7 +67,7 @@
 * In this model, the sample is a cylindrical liquid/powder/glass scatterer
 * surrounded by a container and an Al cryostat.
 *
-* %Example: lambda=1.2 DM=1.677 Detector: sample_flux_I=4.43306e+06
+* %Test: lambda=1.2 DM=1.677 Detector: sample_flux_I=4.43306e+06
 *
 * %Parameters
 * lambda: [AA]         wavelength

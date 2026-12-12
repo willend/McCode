@@ -12,12 +12,12 @@
 * Example instrument for use of NCrystal in Union.
 *
 * %Description
-* This instrument examplifies how NCrystal may be used in Union
+* This instrument exemplifies how NCrystal may be used in Union
 * constructions. It is adopted from NCrystal_example.instr where both
 * monochromator and samples are described via NCrystal_sample components. Here,
 * they are both described via Union components.
 *
-* %Example: Detector: powder_pattern_detc_I=1.55e-10
+* %Test: Detector: powder_pattern_detc_I=1.55e-10
 *
 * %Parameters
 *

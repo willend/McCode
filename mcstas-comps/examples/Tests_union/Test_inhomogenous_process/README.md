@@ -24,7 +24,7 @@ depths:
 1 is a union box with the inhomogenous incoherent process
 Then the next three setups showcase a linearly rising scattering cross section
 in the first example, this linearly increasing cross section is implemented
-by 10 boxes utilizing the original inocherent process union component.
+by 10 boxes utilizing the original incoherent process union component.
 
 Then the inhomogenous incoherent component implements it with its simple syntax
 
@@ -39,7 +39,7 @@ fewer neutrons
 The 8th and 9th examples show an intuitive image of the transmitted beam.
 Here again the scattering cross section scales linearly, but due to the
 nature of the two different processes, the one process curve becomes
-continous (Inhomogenous_incoherent_process),
+continuous (Inhomogenous_incoherent_process),
 and the other discrete (Incoherent_process).
 
 The 10th example plays with some more complex tiny expressions using the
@@ -54,7 +54,7 @@ gaussian function and the heavyside function.
 - **Test: sample=inc_linear Detector: lin_det_I=0.017457**
 - **Test: sample=inho_linear Detector: lin_det_I=0.017457**
 - **Test: sample=inc_and_inho Detector: lin_det_I=0.017457**
-- **Test: sample=phonon thick=0.001 Detector: lin_det_I=0.00505839**
+- **Test: sample=phonon thick=0.001 Detector: lin_det_I=0.00529178**
 - **Test: sample=inc_trans Detector: lin_det_I=0.081029**
 - **Test: sample=inho_trans Detector: lin_det_I=0.081040**
 - **Test: sample=gauss_heavy Detector: lin_det_I=0.0985658**

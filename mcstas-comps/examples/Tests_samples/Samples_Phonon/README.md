@@ -18,8 +18,8 @@ Refer to the component documentation for further instructions.
 
 ## Examples
 
-- **Test: E=10 -n 1e5 focus_r=0.001 Detector: mon1_I=2.86265e-25**
-- **Test: E=10 -n 1e5 focus_a=0.1 Detector: mon1_I=2.86265e-25**
+- **Test: E=10 -n 1e5 focus_r=0.001 Detector: mon1_I=3.62846e-24**
+- **Test: E=10 -n 1e5 focus_a=0.1 Detector: mon1_I=3.62846e-24**
 
 ## Input parameters
 
@@ -31,7 +31,7 @@ Parameters in **boldface** are required; the others are optional.
 | DE | meV | Energy spread at source | 0 |
 | HDIV | deg | Horizontal divergence produced from source | 1e-4 |
 | VDIV | deg | Vertical divergence produced from source | 1e-4 |
-| TT | deg | Two-theta detetector-angle | 72.69 |
+| TT | deg | Two-theta detector-angle | 72.69 |
 | OM | deg | Sample rotation angle | -43.3 |
 | C | meV/AA^(-1) | Sample velocity of sound | 8 |
 | focus_r | m | Radius of the focusing disk seen from the sample | 0 |

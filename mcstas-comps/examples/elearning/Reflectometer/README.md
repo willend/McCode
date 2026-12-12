@@ -7,7 +7,7 @@ and a detector. For use in the OMIC summer school 2012.*
 
 - **Site:** elearning
 - **Author:** Pia Jensen (bozack@bozack.dk)
-- **Origin:** Niels Bohr Instute, University of Copenhagen
+- **Origin:** Niels Bohr Institute, University of Copenhagen
 - **Date:** 13.08.2012
 
 ## Description
@@ -15,12 +15,12 @@ and a detector. For use in the OMIC summer school 2012.*
 ```text
 This simple reflectometer consists of a source (using the standard PSI parameters
 for three Maxwellian distributions), on which the user can control the bandwidth
-by simply choosing a minumum and maximum value. Two slits handle the divergence
+by simply choosing a minimum and maximum value. Two slits handle the divergence
 distribution on the sample. The sample itself can either be an empty spot, a simple
 mirror, or a multilayer. A simple PSD detector is used for detecting the scattered
 beam. The scattering is in the horizontal plane.
 
-Example: mcrun reflectometer.instr <parameters=values>
+Example: mcrun reflectometer.instr [parameters=values]
 ```
 
 ## Examples

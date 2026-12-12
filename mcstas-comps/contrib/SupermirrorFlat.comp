@@ -24,7 +24,7 @@
 *
 * note: supermirror name is case-sensitive 
 *       text entries of parameters below are not sensitive to case
-*        default regional spelling is UK, but some paramters accept other reginal spelling
+*        default regional spelling is UK, but some parameters accept other reginal spelling
 *
 *
 * INITIALISATION parameters:
@@ -49,11 +49,15 @@
 * SUPERMIRROR COATING -------------------------------------------------
 * Mirror reflectivity parameters are specified by name to look up 6 parameters {R0, Qc, alpha, m, W, beta}. 
 *
-* If name = SubstrateSurface, reflectivity is calculated by 
-*                   R = R0 (when q<=Qc), R0*( (q - (q^2 - Qc^2)^1/2) / (q + (q^2 - Qc^2)^1/2) )^2 (when q>Qc), with Qc=sqrt(16 Pi SLD). 
+* If name = SubstrateSurface, reflectivity is R = R0 for q <= Qc, and for q > Qc
+* <div class="latex">
+*   $R = R_0\left(\frac{q - \sqrt{q^2 - Q_c^2}}{q + \sqrt{q^2 - Q_c^2}}\right)^2, \quad Q_c = \sqrt{16\pi\,\mathrm{SLD}}$
+* </div>
 * with Qc = Qc_sub defined in SubstrateSurfaceParameters and SLD defined in SubstrateParameters,  
-* otherwise reflectivity is calculated by 
-*                   R = R0 (when q<=Qc), R = R0*0.5*(1-tanh((q - m*Qc)/W))*(1-alpha*(q-Qc)+beta*(q-Qc)*(q-Qc)) (when q>Qc).
+* otherwise reflectivity is R = R0 for q <= Qc, and for q > Qc
+* <div class="latex">
+*   $R = \frac{R_0}{2}\left(1-\tanh\frac{q - mQ_c}{W}\right)\left(1-\alpha(q-Q_c)+\beta(q-Q_c)^2\right)$
+* </div>
 * 
 * specified mirror material name matching one of those defined in "Supermirror_reflective_coating_materials.txt". 
 * If the mirror is non-polarising, specify the same name and parameters for spin plus and spin minus.
@@ -136,26 +140,14 @@
 * thickness_in_mm: [mm]       Substrate thickness in mm
 * side_edge_normal:   		 [1,1,1]    Normal vector of one of the two side-edge surface, use Coords structure, doesn't need to be normalised
 * side_edge_point:    		 [m,m,m]    A point on one of the two side-edge surface with its normal specified above, use Coords structure
-* R0:      [1]      reflectivity below critical scattering vector
-* Qc:      [AA^-1]   magnetude of critical scattering vector (at m=1)
-* alpha:   [AA]     slope of reflectivity
-* m:       [1]      m-value of material. Zero means no reflection
-* W:       [AA^-1]   width of reflectivity cut-off
-* beta:    [AA^2]    curvature of reflectivity
 * mirror_coated_side:              [string]  Sequential keywords combinations of position and surface property. position: "Both", "Top", "Bottom"; surface property: "Coated", "SubstrateSurface", "NoReflection"; Note: "NotCoated"="Empty"="SubstrateSurface", e.g. "BothCoated", "BottomCoatedTopSubstrate" (case-insensitive.)
 * mirror_spin_plus_material_name:  [string]  mirror spin+ material name in "Supermirror_reflective_coating_materials.txt". (case-insensitive)
 * mirror_spin_plus_m:              [1]       mirror spin+ m-value, -1=use default value 
 * mirror_spin_minus_material_name: [string]  mirror spin- material name in "Supermirror_reflective_coating_materials.txt". (case-insensitive)
 * mirror_spin_minus_m:             [1]       mirror spin- m-value, -1=use default value (useful for spin-)
-* L_abs:                         [cm]          absorption 1/e attenuation length for 1 Å neutrons (complete & immediate absorption: 0, no absorption: -1)
-* L_inc:                         [cm]          incoherent scattering 1/e attenuation length (complete & immediate attenuation: 0, no attenuation: -1)
-* absorber_thickness_in_micron:  [micrometer]  absorber coating thickness in micrometer
 * absorber_coated_side:         [string]      "BothNotCoated", "BothCoated", "TopCoated", "BottomCoated".
 * absorber_material_name:       [string]      absorber material name in "Supermirror_absorber_coating_materials.txt" or "Empty", 0="Empty",
 * absorber_thickness_in_micron: [micrometer]  absorber coating thickness in micrometer
-* L_abs:   [cm]     absorption 1/e attenuation length for 1 Å neutrons (complete & immediate absorption: 0, no absorption: -1, Si: 210.460, SiO2: 1046.742, Boron:0.018, Gd:0.002, Borofloat:0.940)
-* L_inc:   [cm]     spin-incoherent scattering 1/e attenuation length (complete & immediate attenuation: 0, no attenuation: -1, Si: 9927.652, SiO2: 441.380, Boron:4.505, Gd:1e9, Borofloat: 146.33
-* SLD:     [AA^-2]   Coherent scattering length density
 * substrate_material_name: [string]  substrate material name in "Supermirror_substrate_materials.txt". (Material name is case-insensitive) 
 * initial_placement_at_origin:	[string] "TopFrontEdgeCentre","FrontSubstrateCentre","BottomFrontEdgeCentre" (insensitive to case and regional English spelling)
 * tilt_y_axis_location:					[string] "TopFrontEdge","TopMirrorCentre","TopBackEdge", "FrontSubstrateCentre","SubstrateCentre","BackSubstrateCentre", "BottomFrontEdge","BottomMirrorCentre","BottomBackEdge"  (insensitive to case and regional English spelling)
@@ -165,6 +157,7 @@
 * translation_second_z: [m] Second: translate along z
 * rot_about_z_third_in_degree:		[deg]   Third: rotate about z-axis (beam axis) of the McStas module XYZ coordinates
 * tracking: [str] "DetailTracking" records the detailed neutron path inside the mirror; any other value disables this
+* keep_if_missed: [1] If 0, rays that miss the mirror are absorbed, otherwise they are kept
 *
 * %P
 *
@@ -384,6 +377,7 @@ TRACE
         printf ("SupermirrorFlat.comp: StdSupermirrorFlat returns outcome2=%d, something's wrong.\n", outcome2);
         break;
       }
+      break;
     }
     case sm_Missed:
       if (keep_if_missed == 0)
@@ -414,6 +408,16 @@ MCDISPLAY
   for (i = 0; i < n; i++) {
     m = sm.geo.afvi[i].nfvi;
     ifvi1 = sm.geo.afvi[i].ifvi;
+    if (m == 3) {
+      polygon (3, vp1[ifvi1[0]].x, vp1[ifvi1[0]].y, vp1[ifvi1[0]].z, vp1[ifvi1[1]].x, vp1[ifvi1[1]].y, vp1[ifvi1[1]].z, vp1[ifvi1[2]].x, vp1[ifvi1[2]].y,
+               vp1[ifvi1[2]].z);
+      continue;
+    }
+    if (m == 4) {
+      polygon (4, vp1[ifvi1[0]].x, vp1[ifvi1[0]].y, vp1[ifvi1[0]].z, vp1[ifvi1[1]].x, vp1[ifvi1[1]].y, vp1[ifvi1[1]].z, vp1[ifvi1[2]].x, vp1[ifvi1[2]].y,
+               vp1[ifvi1[2]].z, vp1[ifvi1[3]].x, vp1[ifvi1[3]].y, vp1[ifvi1[3]].z);
+      continue;
+    }
     k1 = ifvi1[0];
     for (j = 1; j < m; j++) {
       k2 = ifvi1[j];

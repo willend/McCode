@@ -5,7 +5,7 @@
 *         Risoe National Laboratory, Roskilde, Denmark
 *         Institut Laue Langevin, Grenoble, France
 *
-* Instrument: Union_demonstration
+* Instrument: cryostat_example
 *
 * %Identification
 * Written by: Mads Bertelsen
@@ -26,7 +26,7 @@
 * to avoid conflicting with existing models of Al in the instrument file that includes this
 * sample environment.
 *
-* %Example: stick_displacement=0 Detector: m4pi_I=7.3e2
+* %Test: stick_displacement=0 Detector: m4pi_I=7.3e2
 *
 * %Parameters
 * stick_displacement: [m] height displacement of sample stick
@@ -34,7 +34,7 @@
 * %End
 *******************************************************************************/
 
-DEFINE INSTRUMENT Cryostat_example(stick_displacement=0)
+DEFINE INSTRUMENT cryostat_example(stick_displacement=0)
 
 DECLARE
 %{

@@ -16,10 +16,10 @@
 * https://public.esss.dk/users/willend/MCPL/S2.mcpl.gz
 * Example: sector=S beamline=2 Detector: Monitor2_xy1_I=1.59e+11
 * and a 'preconditioned' version of this the file from https://public.esss.dk/users/willend/MCPL/S2_filtered.mcpl.gz
-* (This file is fetched via a curl command at code-generation time)
+* (This file is fetched at code-generation time by fetch_mcpl.py, only if not already cached)
 * Example: sector=S beamline=2 filter=1 Detector: Monitor2_xy1_I=1.59e+11
-* %Example: sector=S beamline=2 filter=1 thres=0 Detector: Monitor2_xy1_I=1.59e+11
-* %Example: sector=S beamline=2 filter=1 thres=4e8 Detector: Monitor2_xy1_I=1.59e+11
+* %Test: sector=S beamline=2 filter=1 thres=0 Detector: Monitor2_xy1_I=1.59e+11
+* %Test: sector=S beamline=2 filter=1 thres=4e8 Detector: Monitor2_xy1_I=1.59e+11
 *
 * Assumes access to binary MCPL datasets in . named [sector][beamline].mcpl.gz, i.e. W8.mcpl.gz.
 *
@@ -28,8 +28,8 @@
 * beamline:      [1]    Defines the 'beamline number' of your instrument position. Valid values are 1..10 or 1..11 depending on sector
 * Lmin:          [AA]   Minimum wavelength simulated
 * Lmax:          [AA]   Maximum wavelength simulated
-* c_performance: [1]    Cold brilliance scalar performance multiplicator c_performance > 0
-* t_performance: [1]    Thermal brilliance scalar performance multiplicator t_performance > 0
+* c_performance: [1]    Cold brilliance scalar performance multiplier c_performance > 0
+* t_performance: [1]    Thermal brilliance scalar performance multiplier t_performance > 0
 * index:         [1]    Target index for source focusing. Defaults to illuminate the "cold collimated" brilliance monitor, thereby suppressing "dist"
 * dist:          [m]    Distance from origin to focusing rectangle; at (0,0,dist) - alternatively use target_index
 * cold:          [1]    Defines the statistical fraction of events emitted from the cold part of the moderator
@@ -52,7 +52,7 @@ DEFINE INSTRUMENT ESS_butterfly_MCPL_test(string sector="S",
   int beamline=2,Lmin=0.2,Lmax=20,c_performance=1,t_performance=1,
   int index=0,dist=2,cold=10.5,Yheight=0.03,delta=0,thres=4e8, filter=1, repeat=1,
   v_smear=0.1,pos_smear=0.01,dir_smear=0.01,int allmons=0)
-SHELL " curl -O https://public.esss.dk/users/willend/MCPL/filtered/S2_filtered.mcpl.gz "
+SHELL " python fetch_mcpl.py S2_filtered.mcpl.gz https://public.esss.dk/users/willend/MCPL/filtered/S2_filtered.mcpl.gz "
 
 DECLARE %{
     double calcAlpha(double length, double radius) {
@@ -79,7 +79,8 @@ DECLARE %{
   double lambdamin, lambdamax;
   double TCollmin;
   double TCollmax;
-  #pragma acc declare create(TCollmin,TCollmax)
+  double CollSide; /* +1: cold on +x side (W, E), -1: mirrored (N, S) */
+  #pragma acc declare create(TCollmin,TCollmax,CollSide)
   double EminTh=20, EmaxTh=100, EminC=0, EmaxC=20;
   double weightmultiplier;
   #pragma acc declare create(EminTh,EmaxTh,EminC,EmaxC,weightmultiplier)
@@ -114,54 +115,59 @@ USERVARS %{
 
 INITIALIZE
 %{
-  lambdamin=Lmin;
-  lambdamax=Lmax;
-  XW=1.05*(WidthC+2*WidthT);
-  YH=1.05*Yheight;
-  sprintf(options1,"user1 bins=201 limits=[-%g,%g]",XW/2,XW/2);
-  sprintf(options4,"user1 bins=201 limits=[-%g,%g]",YH/2,YH/2);
-  sprintf(options2,"user1 bins=201 limits=[-%g,%g], user2 bins=201 limits=[-%g,%g]",XW/2,XW/2,YH/2,YH/2);
-  sprintf(options3,"user1 bins=201 limits=[-%g,%g], user2 bins=201 limits=[-%g,%g]",1.05*(WidthC/2),1.05*(WidthC/2),1.05*Yheight/2,1.05*Yheight/2);
-  sprintf(srcdef,"2015");
-  if (beamline==1) {
-    TCollmin=0;
-    TCollmax=0.058;
-  } else if (beamline==2) {
-    TCollmin=0;
-    TCollmax=0.06;
-  }
-  else {
-    TCollmin=0.011;
-    TCollmax=0.071;
-  }
-  #pragma acc update device(TCollmin,TCollmax)
-  if (strcasestr(sector,"N")) {
-    iBeamlines=iBeamlinesN;
-    DeltaX=-0.0585; DeltaZ=0.0925;
-  } else if (strcasestr(sector,"W")) {
-    iBeamlines=iBeamlinesW;
-    DeltaX=0.0585; DeltaZ=0.0925;
-  } else if (strcasestr(sector,"S")) {
-    iBeamlines=iBeamlinesS;
-    DeltaX=0.0585; DeltaZ=-0.0925;
-  } else if (strcasestr(sector,"E")) {
-    iBeamlines=iBeamlinesE;
-    DeltaX=-0.0585; DeltaZ=-0.0925;
-  }
-  ANGLE=iBeamlines[beamline-1]-90;
-
-  TRACE_butterfly=1; // dummy initialisation
-  if (filter==0) {
-    sprintf(MCPLfile,"%s%i.mcpl.gz",sector,beamline);
-    printf("MCPLfile is %s\n",MCPLfile);
-    TRACE_butterfly=0;
+  lambdamin = Lmin;
+  lambdamax = Lmax;
+  XW = 1.05 * (WidthC + 2 * WidthT);
+  YH = 1.05 * Yheight;
+  sprintf (options1, "user1 bins=201 limits=[-%g,%g]", XW / 2, XW / 2);
+  sprintf (options4, "user1 bins=201 limits=[-%g,%g]", YH / 2, YH / 2);
+  sprintf (options2, "user1 bins=201 limits=[-%g,%g], user2 bins=201 limits=[-%g,%g]", XW / 2, XW / 2, YH / 2, YH / 2);
+  sprintf (options3, "user1 bins=201 limits=[-%g,%g], user2 bins=201 limits=[-%g,%g]", 1.05 * (WidthC / 2), 1.05 * (WidthC / 2), 1.05 * Yheight / 2,
+           1.05 * Yheight / 2);
+  sprintf (srcdef, "2015");
+  if (beamline == 1) {
+    TCollmin = 0;
+    TCollmax = 0.058;
+  } else if (beamline == 2) {
+    TCollmin = 0;
+    TCollmax = 0.06;
   } else {
-    sprintf(MCPLfile,"%s%i_filtered.mcpl.gz",sector,beamline);
-    printf("MCPLfile is %s (FILTERED)\n",FILTERfile);
-    TRACE_butterfly=0;
+    TCollmin = 0.011;
+    TCollmax = 0.071;
   }
-  weightmultiplier=1.56e16/1e5; /* (ESS protons/s) / MCNP nps */
-  #pragma acc update device(EminTh,EmaxTh,EminC,EmaxC,weightmultiplier,TRACE_butterfly)
+  CollSide = (strcasestr (sector, "N") || strcasestr (sector, "S")) ? -1 : 1;
+  #pragma acc update device(TCollmin,TCollmax,CollSide)
+  if (strcasestr (sector, "N")) {
+    iBeamlines = iBeamlinesN;
+    DeltaX = -0.0585;
+    DeltaZ = 0.0925;
+  } else if (strcasestr (sector, "W")) {
+    iBeamlines = iBeamlinesW;
+    DeltaX = 0.0585;
+    DeltaZ = 0.0925;
+  } else if (strcasestr (sector, "S")) {
+    iBeamlines = iBeamlinesS;
+    DeltaX = 0.0585;
+    DeltaZ = -0.0925;
+  } else if (strcasestr (sector, "E")) {
+    iBeamlines = iBeamlinesE;
+    DeltaX = -0.0585;
+    DeltaZ = -0.0925;
+  }
+  ANGLE = iBeamlines[beamline - 1] - 90;
+
+  TRACE_butterfly = 1; // dummy initialisation
+  if (filter == 0) {
+    sprintf (MCPLfile, "%s%i.mcpl.gz", sector, beamline);
+    printf ("MCPLfile is %s\n", MCPLfile);
+    TRACE_butterfly = 0;
+  } else {
+    sprintf (MCPLfile, "%s%i_filtered.mcpl.gz", sector, beamline);
+    printf ("MCPLfile is %s (FILTERED)\n", FILTERfile);
+    TRACE_butterfly = 0;
+  }
+  weightmultiplier = 1.56e16 / 1e5; /* (ESS protons/s) / MCNP nps */
+                                    #pragma acc update device(EminTh,EmaxTh,EminC,EmaxC,weightmultiplier,TRACE_butterfly)
 %}
 
 TRACE
@@ -268,7 +274,7 @@ EXTEND %{
 
     double V=sqrt(vx*vx+vy*vy+vz*vz);
     V *= (1 + INSTRUMENT_GETPAR(v_smear) * randpm1 ());
-    double d0,d1,d2;
+    double d0=vx, d1=vy, d2=vz;
     NORM(d0,d1,d2);
     // Direction-MC:
     randvec_target_circle (&d0, &d1, &d2, NULL, d0, d1, d2, sin (INSTRUMENT_GETPAR(dir_smear) * DEG2RAD));
@@ -348,7 +354,7 @@ COMPONENT BrillmonCOLD_COLL = Brilliance_monitor(
     nlam = 101, nt = 101, filename = "brillCOLD_COLL", t_0 = 0,
     t_1 = 4e4, lambda_0 = lambdamin, lambda_1 = lambdamax,
     Freq =14, toflambda=1,tofcuts=0, srcarea=(100*0.06*100*2*Yheight/2.5), restore_neutron=1,source_dist=2,xwidth=0.1,yheight=0.1)
-  WHEN(fabs(SrcY)<Yheight/2.5 && SrcX < (0.071+delta) && SrcX > (0.011+delta))  AT (0, 0, 2) RELATIVE Source
+  WHEN(fabs(SrcY)<Yheight/2.5 && CollSide*SrcX < (0.071+delta) && CollSide*SrcX > (0.011+delta))  AT (0, 0, 2) RELATIVE Source
 
 /* Measures brilliance of the "full" thermal source */
 COMPONENT BrillmonTHRM = Brilliance_monitor(
@@ -363,7 +369,7 @@ COMPONENT BrillmonTHRM_COLL = Brilliance_monitor(
     nlam = 101, nt = 101, filename = "brillTHRM_COLL", t_0 = -1000,
     t_1 =4e4, lambda_0 = lambdamin, lambda_1 = lambdamax,
       Freq =14, toflambda=1,tofcuts=0, srcarea=(100*0.06*100*2*Yheight/2.5), restore_neutron=1,source_dist=2,xwidth=0.1,yheight=0.1)
-  WHEN (fabs(SrcY)<Yheight/2.5 && -SrcX>(TCollmin+delta) && -SrcX<(TCollmax+delta))  AT (0, 0, 2) RELATIVE Source
+  WHEN (fabs(SrcY)<Yheight/2.5 && -CollSide*SrcX>(TCollmin+delta) && -CollSide*SrcX<(TCollmax+delta))  AT (0, 0, 2) RELATIVE Source
 
 COMPONENT PSD0x= Monitor_nD(filename="flat_x",xwidth=0.1,yheight=0.1,user1="SrcX",user2="SrcY",options="user1 limits=[-0.08 0.08] bins=90, user2 limits=[-0.08 0.08] bins=90,", restore_neutron=1)
   AT (0,0,0.001) RELATIVE PREVIOUS

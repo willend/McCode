@@ -19,7 +19,7 @@
 * %D
 * A Double-cylinder shaped all-incoherent scatterer
 * with both elastic, quasielastic (Lorentzian), and tunneling (sharp)
-* components. No multiple scattering. Absorbtion included.
+* components. No multiple scattering. Absorption included.
 * The shape of the sample may be a box with dimensions xwidth, yheight, zdepth.
 * With thickness>0 the cylinder is hollow, with no lids: the cavity spans the
 * full yheight, as a sample can without lids.
@@ -53,7 +53,7 @@
 * focus_yh:      [m] vert.  dimension of a rectangular area
 * focus_aw:    [deg] horiz. angular dimension of a rectangular area
 * focus_ah:    [deg] vert.  angular dimension of a rectangular area
-* sigma_abs: [barns] Absorbtion cross section pr. unit cell
+* sigma_abs: [barns] Absorption cross section pr. unit cell
 * sigma_inc: [barns] Total incoherent scattering cross section pr. unit cell
 * Vc:         [AA^3] Unit cell volume
 * p_interact:    [1] MC Probability for scattering the ray; otherwise transmit
@@ -64,11 +64,6 @@
 * target_x:      [m] X-position of target to focus at
 * target_y:      [m] Y-position of target to focus at
 * target_z:      [m] Z-position of target to focus at
-*
-* Variables calculated in the component
-*
-* V_my_s: [m^-1] Attenuation factor due to scattering
-* V_my_a: [m^-1] Attenuation factor due to absorbtion
 *
 * %L
 * <A HREF="http://neutron.risoe.dk/mcstas/components/tests/v_sample/">Test
@@ -320,18 +315,7 @@ MCDISPLAY
       line (0, -yheight / 2.0, +radius_i, 0, +yheight / 2.0, +radius_i);
     }
   } else {
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
+    box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   }
 %}
 

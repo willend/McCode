@@ -49,15 +49,14 @@
 * focus_aw: [deg], horiz. angular dimension of a rectangular area.
 * focus_ah: [deg], vert. angular dimension of a rectangular area.
 * focus_r: [m] case of circular focusing, focusing radius.
-* pd_radius_equat_minor: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.
-* pd_radius_equat_major: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.
-* pd_radius_polar: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable
+* pd_radius_equat_minor: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.
+* pd_radius_equat_major: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.
+* pd_radius_polar: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable
 *
 * %Link
 * %End
 *******************************************************************************/
 DEFINE COMPONENT SasView_triaxial_ellipsoid
-
 SETTING PARAMETERS (
         sld=4,
         sld_solvent=1,
@@ -442,8 +441,8 @@ Fq_triaxial_ellipsoid(double q,
     double radius_equat_major,
     double radius_polar)
 {
-    const double pa = square(radius_equat_minor/radius_equat_major) - 1.0;
-    const double pc = square(radius_polar/radius_equat_major) - 1.0;
+    const double pa = sas_square(radius_equat_minor/radius_equat_major) - 1.0;
+    const double pc = sas_square(radius_polar/radius_equat_major) - 1.0;
     // translate a point in [-1,1] to a point in [0, pi/2]
     const double zm = M_PI_4;
     const double zb = M_PI_4;
@@ -452,7 +451,7 @@ Fq_triaxial_ellipsoid(double q,
     for (int i=0;i<GAUSS_N;i++) {
         //const double u = GAUSS_Z[i]*(upper-lower)/2 + (upper + lower)/2;
         const double phi = GAUSS_Z[i]*zm + zb;
-        const double pa_sinsq_phi = pa*square(sin(phi));
+        const double pa_sinsq_phi = pa*sas_square(sin(phi));
 
         double inner_sum_F1 = 0.0;
         double inner_sum_F2 = 0.0;
@@ -460,7 +459,7 @@ Fq_triaxial_ellipsoid(double q,
         const double ub = 0.5;
         for (int j=0;j<GAUSS_N;j++) {
             // translate a point in [-1,1] to a point in [0, 1]
-            const double usq = square(GAUSS_Z[j]*um + ub);
+            const double usq = sas_square(GAUSS_Z[j]*um + ub);
             const double r = radius_equat_major*sqrt(pa_sinsq_phi*(1.0-usq) + 1.0 + pc*usq);
             const double fq = sas_3j1x_x(q*r);
             inner_sum_F1 += GAUSS_W[j] * fq;
@@ -476,7 +475,7 @@ Fq_triaxial_ellipsoid(double q,
     const double volume = form_volume_triaxial_ellipsoid(radius_equat_minor, radius_equat_major, radius_polar);
     const double contrast = (sld - sld_solvent);
     *F1 = 1.0e-2 * contrast * volume * outer_sum_F1;
-    *F2 = 1.0e-4 * square(contrast * volume) * outer_sum_F2;
+    *F2 = 1.0e-4 * sas_square(contrast * volume) * outer_sum_F2;
 }
 
 
@@ -488,14 +487,14 @@ Iqabc_triaxial_ellipsoid(double qa, double qb, double qc,
     double radius_equat_major,
     double radius_polar)
 {
-    const double qr = sqrt(square(radius_equat_minor*qa)
-                           + square(radius_equat_major*qb)
-                           + square(radius_polar*qc));
+    const double qr = sqrt(sas_square(radius_equat_minor*qa)
+                           + sas_square(radius_equat_major*qb)
+                           + sas_square(radius_polar*qc));
     const double fq = sas_3j1x_x(qr);
     const double vol = form_volume_triaxial_ellipsoid(radius_equat_minor, radius_equat_major, radius_polar);
     const double drho = (sld - sld_solvent);
 
-    return 1.0e-4 * square(vol * drho * fq);
+    return 1.0e-4 * sas_square(vol * drho * fq);
 }
 
 
@@ -547,7 +546,7 @@ INITIALIZE
 
 TRACE
 %{
-  double t0, t1, v, l_full, l, l_1, dt, d_phi, my_s;
+  double t0, t1, vel, l_full, l, l_1, dt, d_phi, my_s;
   double aim_x = 0, aim_y = 0, aim_z = 1, axis_x, axis_y, axis_z;
   double arg, tmp_vx, tmp_vy, tmp_vz, vout_x, vout_y, vout_z;
   double f, solid_angle, vx_i, vy_i, vz_i, q, qx, qy, qz;
@@ -566,11 +565,11 @@ TRACE
       ABSORB;
 
     /* Neutron enters at t=t0. */
-    v = sqrt (vx * vx + vy * vy + vz * vz);
-    l_full = v * (t1 - t0);          /* Length of full path through sample */
+    vel = sqrt (vx * vx + vy * vy + vz * vz);
+    l_full = vel * (t1 - t0);        /* Length of full path through sample */
     dt = rand01 () * (t1 - t0) + t0; /* Time of scattering */
     PROP_DT (dt);                    /* Point of scattering */
-    l = v * (dt - t0);               /* Penetration in sample */
+    l = vel * (dt - t0);             /* Penetration in sample */
 
     vx_i = vx;
     vy_i = vy;
@@ -581,16 +580,16 @@ TRACE
       aim_z = target_z - z;
     }
     if (focus_aw && focus_ah) {
-      randvec_target_rect_angular (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_aw, focus_ah, ROT_A_CURRENT_COMP);
+      randvec_target_rect_angular (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_aw * DEG2RAD, focus_ah * DEG2RAD, ROT_A_CURRENT_COMP);
     } else if (focus_xw && focus_yh) {
       randvec_target_rect (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_xw, focus_yh, ROT_A_CURRENT_COMP);
     } else {
       randvec_target_circle (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_r);
     }
     NORM (vx, vy, vz);
-    vx *= v;
-    vy *= v;
-    vz *= v;
+    vx *= vel;
+    vy *= vel;
+    vz *= vel;
     qx = V2K * (vx_i - vx);
     qy = V2K * (vy_i - vy);
     qz = V2K * (vz_i - vz);
@@ -619,8 +618,8 @@ TRACE
     // Scale by 1.0E2 [SasView: 1/cm  ->   McStas: 1/m]
     Iq_out = model_scale * Iq_out / vol * 1.0E2;
 
-    l_1 = v * t1;
-    p *= l_full * solid_angle / (4 * PI) * Iq_out * exp (-my_a_v * (l + l_1) / v);
+    l_1 = vel * t1;
+    p *= l_full * solid_angle / (4 * PI) * Iq_out * exp (-my_a_v * (l + l_1) / vel);
     SCATTER;
   }
 %}
@@ -629,29 +628,11 @@ MCDISPLAY
 %{
 
   if (shape == 0) { /* cylinder */
-    circle ("xz", 0, yheight / 2.0, 0, R);
-    circle ("xz", 0, -yheight / 2.0, 0, R);
-    line (-R, -yheight / 2.0, 0, -R, +yheight / 2.0, 0);
-    line (+R, -yheight / 2.0, 0, +R, +yheight / 2.0, 0);
-    line (0, -yheight / 2.0, -R, 0, +yheight / 2.0, -R);
-    line (0, -yheight / 2.0, +R, 0, +yheight / 2.0, +R);
+    cylinder (0, 0, 0, R, yheight, 0, 0, 1, 0);
   } else if (shape == 1) { /* box */
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
+    box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   } else if (shape == 2) { /* sphere */
-    circle ("xy", 0, 0.0, 0, R);
-    circle ("xz", 0, 0.0, 0, R);
-    circle ("yz", 0, 0.0, 0, R);
+    sphere (0, 0, 0, R);
   }
 %}
 END

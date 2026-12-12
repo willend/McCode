@@ -486,7 +486,7 @@ double solveQuad(double A, double B, double C) {
 }
 
 //! Returns sign of x, either -1 or 1
-int sign(double x) {
+int conic_sign(double x) {
     if (x < 0)
         return -1;
     return 1;
@@ -680,12 +680,11 @@ Detector makeDetector(double z0,double xmin, double xmax, double ymin, double ym
     }
     int x;
     for(x = 0; x  < d.ncols; x++) {
-        d.data[x] = (double*)malloc(d.ncols*sizeof(double));
+        d.data[x] = (double*)calloc(d.nrows, sizeof(double));
         if (d.data[x] == NULL) {
             fprintf(stderr, "MEMORY ALLOCATION PROBLEM\n");
             exit(-1);
         }
-        (*d.data[x]) = 0;
     }
 
     return d;
@@ -742,7 +741,12 @@ void traceNeutronDetector(_class_particle* p, Detector d) {
     if (t < 0)
         return;
     move_class_particleT(t,p);
-    d.data[(int)floor((p->x-d.xmin)/d.xstep)][(int)floor((p->y-d.ymin)/d.ystep)] += p->p;
+    int ix = (int)floor((p->x-d.xmin)/d.xstep);
+    int iy = (int)floor((p->y-d.ymin)/d.ystep);
+    /* a hit on xmax/ymax lands one bin past the end */
+    if (ix >= d.ncols) ix = d.ncols-1;
+    if (iy >= d.nrows) iy = d.nrows-1;
+    d.data[ix][iy] += p->p;
     (*d.num_count) += p->p;
 }
 
@@ -1094,7 +1098,7 @@ ConicSurf makeParaboloid(double f, Point p, double zstart,
     s.ze = zend;
 
     double r2 = p.x*p.x+p.y*p.y;
-    double a = (-(p.z-f)+sign(p.z-f)*sqrt((p.z-f)*(p.z-f)+r2))/2;
+    double a = (-(p.z-f)+conic_sign(p.z-f)*sqrt((p.z-f)*(p.z-f)+r2))/2;
 
     s.k3 = 0.0;
     s.k2 = 4*a;
@@ -1152,7 +1156,7 @@ FlatSurf makeFlatparbola(
     s.ze = zend;
 
     double r2 = p.x*p.x+p.y*p.y;
-    double a = (-(p.z-f)+sign(p.z-f)*sqrt((p.z-f)*(p.z-f)+r2))/2;
+    double a = (-(p.z-f)+conic_sign(p.z-f)*sqrt((p.z-f)*(p.z-f)+r2))/2;
 
     s.k3 = 0.0;
     s.k2 = 4*a;
@@ -1343,7 +1347,7 @@ Vec getNormConic(Point p, ConicSurf s) {
     double den = sqrt(det);
     double nx = -2*p.x/den;
     double ny = -2*p.y/den;
-    double nz = sign(2*s.k3*p.z+s.k2);
+    double nz = conic_sign(2*s.k3*p.z+s.k2);
     double n = sqrt(nx*nx+ny*ny+nz*nz);
     return makeVec(nx/n,ny/n,nz/n);
 }
@@ -1373,7 +1377,7 @@ Vec getNormFlat(Point p, FlatSurf s) {
     }
     double nx = -2*p.x/den;
     double ny = 0;
-    double nz = sign(2*s.k3*p.z+s.k2);
+    double nz = conic_sign(2*s.k3*p.z+s.k2);
     double n = sqrt(nx*nx+ny*ny+nz*nz);
     return makeVec(nx/n,ny/n,nz/n);
 }
@@ -1698,7 +1702,7 @@ void refractNeutronFlat(_class_particle* p, Vec n, double m1, double m2) {
     //printf("the magnitude %f\n", k2_perp);
     if (k2_perp>0){//refraction
         
-        k2_perp = sqrt(k2_perp)*sign(vn);
+        k2_perp = sqrt(k2_perp)*conic_sign(vn);
         p->vx = v_p.x + n.x*k2_perp;
         p->vy = v_p.y + n.y*k2_perp;
         p->vz = v_p.z + n.z*k2_perp;

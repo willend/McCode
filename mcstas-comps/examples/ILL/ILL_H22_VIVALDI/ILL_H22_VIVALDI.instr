@@ -1,7 +1,7 @@
 /*******************************************************************************
 * McStas instrument definition URL=http://mcstas.risoe.dk
 *
-* Instrument: ILL_H22_D1B
+* Instrument: ILL_H22_VIVALDI
 *
 * %Identification
 * Written by: FARHI Emmanuel (farhi@ill.fr)
@@ -27,9 +27,9 @@
 *
 * This model include a cryostat and container description, with a crystal sample.
 *
-* %Example: lambda=3 Detector: PSD_Vivaldi_I=2.6e+08
+* %Test: lambda=3 Detector: PSD_Vivaldi_I=2.6e+08
 *
-* Input parameters:
+* %Parameters
 * m: [1]   m-value of whole guide coating. 0 absorbing, 1 for Ni, 1.2 for Ni58, 2-4 for SM
 * lambda:    [AA]  mean incident wavelength.
 * dlambda:   [AA]  wavelength full width.
@@ -47,16 +47,16 @@ DEFINE INSTRUMENT ILL_H22_VIVALDI(lambda=3, dlambda=2.2,
 /* functions in C syntax. These may be used in the whole instrument. */
 DECLARE
 %{
-double L2=5.5;  /* sample position wrt last guide element entry [m] */
-double L3=0.32; /* detector diameter */
+  double L2 = 5.5;  /* sample position wrt last guide element entry [m] */
+  double L3 = 0.32; /* detector diameter */
 %}
 
 USERVARS
 %{
-/* flags to separate scattering processes */
-double flag_container;
-double flag_sample;
-double flag_env;
+  /* flags to separate scattering processes */
+  double flag_container;
+  double flag_sample;
+  double flag_env;
 %}
 
 /* The INITIALIZE section is executed when the simulation starts     */
@@ -64,13 +64,11 @@ double flag_env;
 INITIALIZE
 %{
 
-if (verbose) {
-  printf("%s: Detailed VIVALDI configuration\n", NAME_INSTRUMENT);
-  printf("* Incoming beam: lambda=%.4g-%.4g [Angs]\n",
-    lambda-dlambda, lambda+dlambda);
-  printf("* Sample: '%s' in Al cryostat.\n", crystal);
-}   
-
+  if (verbose) {
+    printf ("%s: Detailed VIVALDI configuration\n", NAME_INSTRUMENT);
+    printf ("* Incoming beam: lambda=%.4g-%.4g [Angs]\n", lambda - dlambda, lambda + dlambda);
+    printf ("* Sample: '%s' in Al cryostat.\n", crystal);
+  }
 %}
 
 /* Here comes the TRACE section, where the actual      */

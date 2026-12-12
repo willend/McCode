@@ -19,10 +19,12 @@ import platform
 import subprocess
 import io
 import concurrent.futures
-from datetime import datetime
+import contextlib
+from datetime import datetime, timedelta
 
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 from mccodelib import utils, mccode_config
+from mccodelib.mcdisplayutils import add_simdir, read_simdir
 
 def get_processor_info():
     if platform.system() == "Windows":
@@ -116,7 +118,7 @@ def create_instr_test_objs(sourcefile, localfile, header, noscans=False):
     tests = []
     # the target may be followed by its error bar, as in the simulation's own output:
     #   Detector: NAME_I=2.00752e+08 NAME_ERR=2.28872e+06 NAME_N=50752 "NAME.L_U1"
-    for m in re.findall(r"\%(?:Example|Test):([^\n]*)Detector\:([^\n]*)_I=([0-9.+-e]+)([^\n]*)", header):
+    for m in re.findall(r"\%(?:Example|Test):([^\n]*)Detector\:([^\n]*)_I=([0-9.+\-eE]+)([^\n]*)", header):
         parvals, ncount = split_test_line(m[0])
         detector = m[1].strip()
         err = re.search(r"%s_ERR=([0-9.+-eE]+)" % re.escape(detector), m[3])
@@ -297,7 +299,7 @@ def extract_testvals(datafolder, monitorname):
             l = fp.readline()
             if not l:
                 break
-            m = re.match(r"# values: ([0-9+-e.]+) ([0-9+-e.]+) ([0-9]+)", l)
+            m = re.match(r"# values: ([0-9+\-e.]+) ([0-9+\-e.]+) ([0-9]+)", l)
             if m :
                 I = float(m.group(1))
                 I_err = float(m.group(2))
@@ -349,6 +351,7 @@ def parse_detector_I_value(resfile_path, detector_name):
 def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilter=None, configdir=None):
     ''' this main test function tests the given mccode installation, optionally with the
     mccode_config.json in configdir (passed to mcrun --override-config) '''
+    t0 = time.time()
     skipped=False
     global runLocal
     # copy instr files and record info
@@ -358,6 +361,18 @@ def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilt
     else:
         searchdir = str(pathlib.Path(runLocal).resolve())
         logging.info("Adding instruments from subfolders in: %s" % str(pathlib.Path(".").resolve()))
+    if compfilter is not None:
+        # components that INHERIT from a --comp component are tested too
+        comps = set(c.strip() for c in compfilter.split(',') if c.strip())
+        _, compfiles = utils.get_instr_comp_files(branchdir, recursive=True)
+        parents = {pathlib.Path(f).stem: set(re.findall(r'\bINHERIT\s+(\w+)', pathlib.Path(f).read_text(encoding="utf8", errors="replace")))
+                   for f in compfiles}
+        while True:
+            derived = set(c for c, p in parents.items() if p & comps) - comps
+            if not derived:
+                break
+            comps |= derived
+        compfilter = ','.join(sorted(comps))
     if instrfilter is not None and compfilter is not None:
         # --instr and --comp together: union, i.e. instruments matching --instr
         # plus instruments using any of the --comp components (single-pass test)
@@ -430,7 +445,7 @@ def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilt
     anyfailed=False
 
     # compile, record time
-    global ncount, no_mpi, mpi, openacc, suffix, nexus, lint, permissive, compilemax, displaymax, runmax, seed, strict, noplots, jobs
+    global ncount, no_mpi, mpi, openacc, suffix, nexus, lint, permissive, compilemax, displaymax, displayncount, runmax, seed, strict, noplots, nohtml, jobs
     logging.info("")
     if not lint:
         logging.info("Compiling instruments [seconds]...")
@@ -463,11 +478,12 @@ def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilt
         res = {'cmd': cmd, 'compiletime': time.time() - t1, 'displayed': None, 'displaytime': None}
         if os.path.exists(binfile):
             t1 = time.time()
+            dispn = '0' if openacc else displayncount # rays in the display, none from an --openacc build
             if test.testnb>0:
                 dispvals = scan_first_point(test.parvals) if test.scan else test.parvals
-                dispcmd = mccode_config.configuration["MCDISPLAY"]+'-classic %s --nobrowse %s %s -n0 -d display > displaylog.txt 2>&1' % (mpiswitch, test.instrname+'.instr', dispvals if dispvals else '-y')
+                dispcmd = mccode_config.configuration["MCDISPLAY"]+'-classic %s --nobrowse %s %s -n%s -d display > displaylog.txt 2>&1' % (mpiswitch, test.instrname+'.instr', dispvals if dispvals else '-y', dispn)
             else:
-                dispcmd = mccode_config.configuration["MCDISPLAY"]+'-classic %s --nobrowse %s -y -n0 -d display > displaylog.txt 2>&1' % (mpiswitch, test.instrname+'.instr')
+                dispcmd = mccode_config.configuration["MCDISPLAY"]+'-classic %s --nobrowse %s -y -n%s -d display > displaylog.txt 2>&1' % (mpiswitch, test.instrname+'.instr', dispn)
             retcode = utils.run_subtool_noread(dispcmd, cwd=join(testdir, test.instrname), timeout=displaymax)
             res['displayed'] = retcode[0]==0
             res['displaytime'] = time.time() - t1
@@ -548,17 +564,31 @@ def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilt
         executor.shutdown()
 
     # run, record time
+    tsim = time.time()
     logging.info("")
+    summary = logging.FileHandler(join(testdir, "summary.txt"), mode="w")  # copy of the result table
+    logging.getLogger().addHandler(summary)
     logging.info("Running tests / getting status...")
     runfailed=False
     for test in tests:
         if strict and test.testnb==0:
             runfailed = True
-            formatstr = "%-" + "%ds: FAILURE: tool in --strict mode and instrument includes no %%%%Example: line(s)!" % (maxnamelen+1)
+            formatstr = "%-" + "%ds: FAILURE: tool in --strict mode and instrument includes no %%%%Test: line(s)!" % (maxnamelen+1)
             logging.info(formatstr % test.instrname)
             continue
         elif test.linted:
-            formatstr = "%-" + "%ds:  Linter only" % (maxnamelen+1)
+            # report once per instrument, not once per %Test line
+            if test.testnb > 1:
+                continue
+            with open(join(testdir, test.instrname, "compile_stdout.txt"), errors="replace") as f:
+                out = f.read().partition("INFO: Linting generated code")[2].partition("\n")[2]
+            nwarn = re.search(r"(\d+) warnings? generated", out)
+            formatstr = "%-" + "%ds:  Linter only, %d warnings, %d lines of linter output" % (
+                maxnamelen+1, int(nwarn.group(1)) if nwarn else 0, out.count("\n"))
+            logging.info(formatstr % test.instrname)
+            continue
+        elif args.skipnontest and test.testnb <= 0:
+            formatstr = "%-" + "%ds:   SKIPPED - NO %%%%Test" % (maxnamelen+1)
             logging.info(formatstr % test.instrname)
             continue
         elif not test.compiled:
@@ -622,6 +652,8 @@ def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilt
                         cmd = cmd + " --override-config=" + configdir
                     cmd = cmd + " -s %s %s %s -n%s --mpi=%s -d%d > run_stdout_%d.txt 2>&1" % (seed, test.instrname, parvals, testncount, mpi, test.testnb, test.testnb)
             else:
+                if openacc is True:
+                    cmd = cmd + " --openacc"
                 if configdir:
                     cmd = cmd + " --no-mpi --override-config=" + configdir
                 cmd = cmd + " --no-mpi -s %s %s %s -n%s -d%d > run_stdout_%d.txt 2>&1" % (seed, test.instrname, parvals, testncount, test.testnb, test.testnb)
@@ -655,6 +687,19 @@ def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilt
             if not skipped:
                 test.save(infolder=join(testdir, test.instrname))
             continue
+
+        # the display was made with the parameters of test 1 (of its first point, for a scan): add its monitor data
+        if test.testnb == 1:
+            simdir = join(testdir, test.instrname, "1")
+            if test.scan and isdir(join(simdir, "0")):  # NeXus scans: one file, first point in its first entry
+                simdir = join(simdir, "0")
+            display = join(testdir, test.instrname, "display")
+            if test.displayed and isdir(display) and (os.path.exists(join(simdir, "mccode.sim")) or os.path.exists(join(simdir, "mccode.h5"))):
+                try:
+                    with contextlib.redirect_stdout(sys.stdout if args.verbose else io.StringIO()):  # loader messages
+                        add_simdir(display, read_simdir(simdir))
+                except Exception as e:
+                    logging.info("%s: no monitor data in the display: %s" % (test.get_display_name(), e))
 
         resbase="(No file)"
         # test value extraction
@@ -749,10 +794,12 @@ def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilt
                 retcode = utils.run_subtool_noread(cmd, cwd=join(testdir, test.instrname),timeout=runmax)
                 plot1 = retcode[0] == 0 and not retcode[1]
                 # Interactive html plots
-                htmlplotter = mccode_config.configuration["MCPLOT"].split('-')[0] + "-html"
-                cmd = htmlplotter + " %d/ --nobrowse --output %d/02_plots.html" %  (test.testnb, test.testnb)
-                retcode = utils.run_subtool_noread(cmd, cwd=join(testdir, test.instrname),timeout=runmax)
-                plot2 = retcode[0] == 0 and not retcode[1]
+                plot2 = True
+                if not nohtml:
+                    htmlplotter = mccode_config.configuration["MCPLOT"].split('-')[0] + "-html"
+                    cmd = htmlplotter + " %d/ --nobrowse --output %d/02_plots.html" %  (test.testnb, test.testnb)
+                    retcode = utils.run_subtool_noread(cmd, cwd=join(testdir, test.instrname),timeout=runmax)
+                    plot2 = retcode[0] == 0 and not retcode[1]
                 if plot1 and plot2:
                     logging.info(" - Test %d plots generated OK" % test.testnb)
                 elif plot1:
@@ -795,22 +842,41 @@ def mccode_test(branchdir, testdir, limitinstrs=None, instrfilter=None, compfilt
     metainfo = OrderedDict()
     metainfo["ncount"] = ncount
     metainfo["mpi"] = mpi
+    if not noplots:
+        logging.info("Moved %d copies of shared js libraries to a single _lib/" % utils.dedupe_shared_js(testdir))
+
     metainfo["date"] = utils.get_datetimestr()
     metainfo["hostname"] = hostnamestr
     metainfo["user"] = username
     metainfo["cpu_type"] = cpu_type
     metainfo["gpu_type"] = gpu_type
+    metainfo["walltime"] = format_walltime(time.time() - t0)
+    metainfo["compiletime"] = format_walltime(tsim - t0)
+    metainfo["simtime"] = format_walltime(time.time() - tsim)
 
     # displayname must be unique, we can return a dict, which eases comparison between tests
     obj = {}
     for t in tests:
         obj[t.get_display_name()] = t.get_json_repr()
     obj["_meta"] = metainfo
+    logging.getLogger().removeHandler(summary)
+    summary.close()
+    # put the config info, as in the mcviewtest column header, on top
+    header = "\n".join((os.path.basename(os.path.normpath(testdir)) + " - " + str(ncount), hostnamestr,
+                        "CPU: " + cpu_type, "GPU: " + gpu_type, metainfo["date"], "Runtime: " + metainfo["walltime"],
+                        "Compilation: " + metainfo["compiletime"], "Simulation: " + metainfo["simtime"]))
+    sfile = join(testdir, "summary.txt")
+    table = open(sfile).read()
+    open(sfile, "w").write(header + "\n\n" + table)
     return (obj, anyfailed, num_compilefail, num_runfail, num_valfail, num_noexample)
 
 #
 # Utility
 #
+
+def format_walltime(seconds):
+    ''' h:mm:ss '''
+    return str(timedelta(seconds=round(seconds)))
 
 def activate_mccode_version(mccoderoot):
     '''
@@ -881,20 +947,24 @@ def run_default_test(testdir, mccoderoot, limit, instrfilter, compfilter, suffix
 
     logging.debug("")
     logging.debug("Test results written to: %s" % reportfile)
-    print("======================================")
-    print("Overall test result:")
-    if (failed):
-        if (not permissive):
-            if (not strict):
-                print("FAILED! One or more tests errored (%d compile errs / %d runtime errs / %d values off)" % (num_compilefail, num_runfail, num_valfail) )
-                exit(-1)
-            else:
-                print("FAILED! One or more tests errored (%d compile errs / %d runtime errs / %d values off / %d missing %%Example(s))" % (num_compilefail, num_runfail, num_valfail, num_noexample) )
-                exit(-1)
-        else:
-            print("Failures reported but tool was run in permissive mode (%d compile errs / %d runtime errs / %d values off)" % (num_compilefail, num_runfail, num_valfail) )
+    counts = "%d compile errs / %d runtime errs / %d values off" % (num_compilefail, num_runfail, num_valfail)
+    if not failed:
+        verdict = "SUCCESS"
+    elif permissive:
+        verdict = "Failures reported but tool was run in permissive mode (%s)" % counts
+    elif strict:
+        verdict = "FAILED! One or more tests errored (%s / %d missing %%Test(s))" % (counts, num_noexample)
     else:
-        print("SUCCESS")
+        verdict = "FAILED! One or more tests errored (%s)" % counts
+    footer = "\n".join(("======================================",
+                        "Compilation time: %s" % results["_meta"]["compiletime"],
+                        "Simulation time: %s" % results["_meta"]["simtime"],
+                        "Total runtime: %s" % format_walltime(time.time() - starttime),
+                        "Overall test result:", verdict))
+    print(footer)
+    open(join(labeldir, "summary.txt"), "a").write(footer + "\n")
+    if failed and not permissive:
+        exit(-1)
 
 def run_config_test(testdir, mccoderoot, limit, configfilter, instrfilter, compfilter, suffix):
     '''
@@ -962,13 +1032,16 @@ def run_config_test(testdir, mccoderoot, limit, configfilter, instrfilter, compf
             logging.debug("Test results written to: %s" % reportfile)
             counts = "%d compile errs / %d runtime errs / %d values off" % (num_compilefail, num_runfail, num_valfail)
             if strict:
-                counts = counts + " / %d missing %%Example(s)" % num_noexample
-            print("%s: %s (%s)" % (label, "FAILED" if failed else "SUCCESS", counts))
+                counts = counts + " / %d missing %%Test(s)" % num_noexample
+            verdict = "%s: %s (%s) [compilation %s, simulation %s]" % (label, "FAILED" if failed else "SUCCESS", counts, results["_meta"]["compiletime"], results["_meta"]["simtime"])
+            print(verdict)
+            open(join(labeldir, "summary.txt"), "a").write(verdict + "\n")
             anyfailed = anyfailed or failed
         finally:
             deactivate_mccode_version(oldpath)
 
     print("======================================")
+    print("Total runtime: %s" % format_walltime(time.time() - starttime))
     print("Overall test result:")
     if anyfailed and not permissive:
         print("FAILED! One or more configs errored")
@@ -977,11 +1050,13 @@ def run_config_test(testdir, mccoderoot, limit, configfilter, instrfilter, compf
 
 
 
+starttime = time.time()
 ncount = None
 mpi = None
 openacc = None
 jobs = 1
 suffix = None
+MAX_FILTER_SUFFIX = 100
 nexus = None
 lint = None
 permissive = None
@@ -989,7 +1064,9 @@ runLocal = None
 runmax = None
 compilemax = None
 displaymax = None
+displayncount = None
 noplots = None
+nohtml = None
 noscans = None
 nsigma = None
 statfactor = 1
@@ -1050,7 +1127,7 @@ def main(args):
             quit(1)
     logging.debug("")
 
-    global ncount, no_mpi, mpi, skipnontest, openacc, nexus, lint, permissive, runLocal, compilemax, displaymax, runmax, seed, strict, noplots, noscans, nsigma, statfactor, jobs
+    global ncount, no_mpi, mpi, skipnontest, openacc, nexus, lint, permissive, runLocal, compilemax, displaymax, displayncount, runmax, seed, strict, noplots, nohtml, noscans, nsigma, statfactor, jobs
     ncount = "1e6"
     no_mpi = False
     if args.ncount:
@@ -1106,6 +1183,10 @@ def main(args):
             suffix = suffix + '_' + args.suffix[0]
         else:
             suffix = '_' + args.suffix[0]
+    elif len(suffix) > MAX_FILTER_SUFFIX:
+        # the label is also a directory and file name, limited to 255 characters
+        logging.warning("Test directory name truncated to the first %d characters of the --instr/--comp filters, use --suffix to set your own" % MAX_FILTER_SUFFIX)
+        suffix = suffix[:MAX_FILTER_SUFFIX]
 
     if not args.uid:
         uid = "_" + utils.get_datetimestr()
@@ -1168,6 +1249,10 @@ def main(args):
         displaymax=int(args.displaymax[0])
     else:
         displaymax=60
+    if args.displayncount:
+        displayncount=args.displayncount[0]
+    else:
+        displayncount='1e3'
 
     if args.strict and args.permissive:
         logging.error("ERROR: Permissive mode and strict mode can not be combined!")
@@ -1180,9 +1265,10 @@ def main(args):
     strict = False
     if args.strict:
         strict = True
-        logging.info("Strict mode, tool will report failure for instruments without %Example")
+        logging.info("Strict mode, tool will report failure for instruments without %Test")
 
     noplots = args.noplots
+    nohtml = args.nohtml
     noscans = args.noscans
     if args.nsigma is not None and args.pvalue is not None:
         logging.error("ERROR: --nsigma and --pvalue are two ways to give the same threshold, use one of them!")
@@ -1199,6 +1285,8 @@ def main(args):
         logging.info("%Scan tests are skipped")
     if noplots:
         logging.info("No plots of the test output will be generated")
+    elif nohtml:
+        logging.info("Only the 01_overview.pdf plots of the test output will be generated, no 02_plots.html")
 
     if not configfilter:
         run_default_test(testdir, mccoderoot, limit, instrfilter, compfilter, suffix)
@@ -1230,9 +1318,11 @@ if __name__ == '__main__':
     parser.add_argument('--compilemax', nargs=1, help='Maximum time (s) allowed pr. compilation (default 1800s)(if run with --lint muliplied x100)')
     parser.add_argument('--runmax', nargs=1, help='Maximum time (s) allowed pr. test Example run (default 3600s)')
     parser.add_argument('--displaymax', nargs=1, help='Maximum time allowed pr. test Example DISPLAY run (default 60s)')
+    parser.add_argument('--displayncount', nargs=1, help='ncount for the DISPLAY runs, i.e. rays shown (default 1e3, 0 with --openacc)')
     parser.add_argument('--permissive', action='store_true', help='Use zero return-value even if some tests fail. Useful for full test con systems that are only partially functional. Can not be combined with --strict.')
-    parser.add_argument('--strict', action='store_true', help='Let instruments without %%Example line(s) instantly fail. Can not be combined with --permissive.')
+    parser.add_argument('--strict', action='store_true', help='Let instruments without %%Test line(s) instantly fail. Can not be combined with --permissive.')
     parser.add_argument('--noplots', action='store_true', help='Do not generate plots (01_overview.pdf and 02_plots.html) of the test output. Useful e.g. in CI, where the plots are not looked at, and can take long for instruments with many monitors.')
+    parser.add_argument('--nohtml', action='store_true', help='Generate only the compact 01_overview.pdf plots, not the interactive 02_plots.html (which embed all monitor data).')
     parser.add_argument('--nsigma', type=float, help='Accept a test value (each point for %%Scan tests) within NSIGMA x the combined error bar sqrt(ERR_test^2 + ERR_target^2), if the target line gives NAME_ERR. Targets without NAME_ERR are assumed to have the test run\'s ERR, and are also accepted within 20%%. Error bars from fewer than 100 effective events, (I/ERR)^2, are not used: the 20%% rule applies.')
     parser.add_argument('--statfactor', type=float, help='Scale the ncount of every test (and pr. scan point) by this factor, e.g. 0.01 for quick runs or 100 for reference-quality ones. With --nsigma/--pvalue a target without NAME_ERR is assumed to come from the unscaled ncount, i.e. the combined error bar is sqrt(1 + STATFACTOR) x ERR_test.')
     parser.add_argument('--pvalue', type=float, help='As --nsigma, but given as a two-sided Gaussian p-value, e.g. --pvalue 0.0027 for --nsigma 3, or 5.7e-7 for 5')

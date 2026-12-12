@@ -13,16 +13,6 @@
 * Origin: ILL / FAU Erlangen-Nuernberg
 * Based on a perfect crystal component by: Miguel A. Gonzalez, A. Dianoux June 2013 (ILL)
 *
-* Changelog:
-* Version 1.1
-*  - BUGFIX: correct neutron energy shift in Doppler mode
-*  - added option 'debyescherrer' to select analyzer geometry
-*  - added option 'facette' to approximate analyzer sphere by small, flat crystals
-*
-* Version 1.0
-*  - inital release
-*
-*
 * %D
 * Perfect crystal component, primarily for use as monochromator and analyzer in
 * backscattering spectrometers. Reflection from a single Bragg reflex of a flat or
@@ -45,6 +35,15 @@
 *                width = 0.500, height = 0.250, centerfocus=0,
 *                speed = 4.7, amplitude = 0.075, exclusive=1)
 *
+* Changelog:
+* Version 1.1
+*  - BUGFIX: correct neutron energy shift in Doppler mode
+*  - added option 'debyescherrer' to select analyzer geometry
+*  - added option 'facette' to approximate analyzer sphere by small, flat crystals
+*
+* Version 1.0
+*  - initial release
+*
 * %P
 * (A) Size, shape and position:
 * =============================
@@ -57,19 +56,17 @@
 * phimin: [deg] Minimum vertical analyzer coverage angle (option 1)
 * phimax: [deg]                vertical analyzer coverage between -90 and 90 (-180 and 180 if debyescherrer==1)
 * option 2
-* tt0: [deg] Horizontal angular center of the analyzer coverage (option 2)
+* tt0: [deg] Horizontal angular center of the analyzer coverage (options 2 and 3)
 * ttwidth: [deg]               horizontal coverage as center and full width
-* phi0: [deg] Vertical angular center of the analyzer coverage (option 2)
+* phi0: [deg] Vertical angular center of the analyzer coverage (options 2 and 3)
 * phiwidth: [deg]              vertical coverage as center and full width
 * option 3
-* tt0: [deg]                   angular center position in the horizontal plane (only if centerfocus==1)
 * width: [m]                   absolute width
-* phi0: [deg]                  angular vertical position (only if centerfocus==1)
 * height: [m]                  absolute height (only if debyescherrer==0)
 *
 * debyescherrer: [-180...180]  (0/1)   bend analyzer following a Debye-Scherrer ring along scattering angle tt (twotheta) (phi = 
-* facette: [m]                 width of square crystal facettes arranged on the spherical surface (set 0 to disable). Default: 0 Warning: Facettation will fail at the poles along +-y axis.
-* facette_xi: [deg]            random misalignemt of each facette. Default: 0
+* facette: [m]                 width of square crystal facets arranged on the spherical surface (set 0 to disable). Default: 0 Warning: Faceting will fail at the poles along +-y axis.
+* facette_xi: [deg]            random misalignment of each facet. Default: 0
 *
 * (B) Neutron optics
 * ===================
@@ -129,6 +126,10 @@ smartwidth=NAN, exclusive=0, transmit=0, verbose=0 )
 
 SHARE
 %{
+  #ifndef NAN /* not defined by nvc (OpenACC) */
+  #define NAN (0.0 / 0.0)
+  #endif
+
   // convert between spherical (r,tt,phi) and cartesian (x,y,z) coordinates (angles in deg)
   // debyescherrer swaps axes
   void
@@ -153,8 +154,9 @@ SHARE
    * with given radius and gaussian area distribution.
    * If radius is zero, choose random direction in full 4PI, no target.
    ******************************************************************************/
+  #pragma acc routine seq
   void
-  grandvec_target_circle (double* xo, double* yo, double* zo, double* solid_angle, double xi, double yi, double zi, double radius) {
+  grandvec_target_circle (double* xo, double* yo, double* zo, double* solid_angle, double xi, double yi, double zi, double radius, _class_particle* _particle) {
     double l2, phi, theta, nx, ny, nz, xt, yt, zt, xu, yu, zu;
 
     if (radius == 0.0) {
@@ -212,20 +214,8 @@ SHARE
 %}
 DECLARE
 %{
-  // official output variables
-  double tt;
-  double phi;
-  double xi;
-  double phid;
-  double vd;
-  double zd;
   double v0;
-  double vmin;
-  double vmax;
-  double vperp;
   double E0;
-  double R;
-  double eps;
 
   // internal stuff
   double sin_facette_xi;
@@ -397,6 +387,7 @@ INITIALIZE
 %}
 TRACE
 %{
+  double tt, phi, xi, phid, vd, zd, vmin, vmax, vperp, R, eps; /* per-neutron */
   double dt1, dt2, q0mod;
   double nx, ny, nz;
   int missed = 0;
@@ -507,7 +498,7 @@ TRACE
           nz = -cos (phin) * cos (ttn);
 
           if (facette_xi) {
-            grandvec_target_circle (&nx, &ny, &nz, NULL, nx, ny, nz, sin_facette_xi);
+            grandvec_target_circle (&nx, &ny, &nz, NULL, nx, ny, nz, sin_facette_xi, _particle);
           }
         } else {
           nx = -x;

@@ -1,0 +1,34 @@
+# The `Test_lib_monitor_nd_lib` Instrument
+
+*McXtrace: Smoke test: builds and runs with the library monitor_nd-lib in the instrument.*
+
+## Identification
+
+- **Site:** libtest
+- **Author:** 
+- **Origin:** 
+- **Date:** 
+
+## Description
+
+```text
+Fails to compile or link if the library does not build with the runtime.
+```
+
+## Examples
+
+- **Test: Ncount=10 Detector: PSD_I=10**
+
+## Input parameters
+
+Parameters in **boldface** are required; the others are optional.
+
+| Name | Unit | Description | Default |
+|------|------|-------------|---------|
+| Ncount | 1 | Number of rays to simulate (overrides -n) | 10 |
+
+## Links
+
+- [Source code](Test_lib_monitor_nd_lib.instr) for `Test_lib_monitor_nd_lib.instr`.
+
+---

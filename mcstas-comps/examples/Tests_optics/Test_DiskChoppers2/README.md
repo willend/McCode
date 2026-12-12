@@ -20,8 +20,8 @@ When ABSORBER is set, a slab of B4C is acts as absorbing medium.
 
 - **Test: Test_DiskChoppers.instr chopper=0 Detector: Tofl_I=0.0005**
 - **Test: Test_DiskChoppers.instr chopper=1 Detector: Tofl_I=0.0005**
-- **Test: Test_DiskChoppers.instr chopper=0 ABSORBER=1 Detector: Tofl_I=0.0007**
-- **Test: Test_DiskChoppers.instr chopper=1 ABSORBER=1 Detector: Tofl_I=0.0007**
+- **Test: Test_DiskChoppers.instr chopper=0 ABSORBER=1 Detector: Tofl_I=0.00083**
+- **Test: Test_DiskChoppers.instr chopper=1 ABSORBER=1 Detector: Tofl_I=0.00083**
 
 ## Input parameters
 
@@ -31,7 +31,7 @@ Parameters in **boldface** are required; the others are optional.
 |------|------|-------------|---------|
 | chopper | int | chopper=0 selects DiskChopper, chopper=1 selects a rotating Slit | 0 |
 | lambda | AA | Mean wavelength produced from the source | 10 |
-| dlambda | AA | Halfwidth of wavelenghts produced from the source | 9.9 |
+| dlambda | AA | Halfwidth of wavelengths produced from the source | 9.9 |
 | deltay | m | Position of centre of rotation vs. beam in slit case | 0.19 |
 | dx | m | Width of the slit | 0.016 |
 | nu | Hz | Chopper frequency | 10 |

@@ -59,8 +59,9 @@ em { color: #57606a; }
 <p>Installation testing / benchmarking tools, under <code>tools/Python/mctest</code>.</p>
 <h2 id="mctest-mxtest">mctest / mxtest</h2>
 <p>Runs every test embedded in the instrument library, compiling, displaying
-(single-particle), and running each one, then compares the result against the
-target value recorded in the instrument header. A <code>%Test:</code> header line (older
+(<code>mcdisplay-webgl-classic</code> with 1000 rays, none with <code>--openacc</code>), and running each one, then
+compares the result against the target value recorded in the instrument header. The display
+also shows the monitor data of the first test (first scan point for a scan). A <code>%Test:</code> header line (older
 name: <code>%Example:</code>) defines a single-value test:</p>
 <pre><code>%Test: lambda=2.36 Detector: He3H_I=9.84026e-10
 </code></pre>
@@ -111,6 +112,10 @@ targets, and where that can mislead, is explained in
 <td>compile and run without MPI (<code>--no-mpi</code> sent to <code>mcrun</code>)</td>
 </tr>
 <tr>
+<td><code>-j</code>, <code>--jobs N</code></td>
+<td>compile up to N instruments in parallel, or <code>auto</code> for one per processor (default: 1); test runs are always one at a time</td>
+</tr>
+<tr>
 <td><code>--openacc</code></td>
 <td>pass <code>--openacc</code> to <code>mcrun</code></td>
 </tr>
@@ -152,7 +157,7 @@ targets, and where that can mislead, is explained in
 </tr>
 <tr>
 <td><code>--skipnontest</code></td>
-<td>skip compiling instruments that have no <code>%Test</code>/<code>%TestScan</code> test</td>
+<td>skip compiling instruments that have no <code>%Test</code>/<code>%TestScan</code> test; reported as <code>SKIPPED - NO %Test</code></td>
 </tr>
 <tr>
 <td><code>--suffix SUFFIX</code></td>
@@ -175,6 +180,10 @@ targets, and where that can mislead, is explained in
 <td>max seconds allowed per test display run (default: 60)</td>
 </tr>
 <tr>
+<td><code>--displayncount N</code></td>
+<td>ncount for the display runs, i.e. rays shown (default: <code>1e3</code>; 0 with <code>--openacc</code>)</td>
+</tr>
+<tr>
 <td><code>--nsigma N</code></td>
 <td>accept a test value (each point of a scan) within N × the combined error bar <code>sqrt(ERR_test² + ERR_target²)</code>, when the target line gives <code>NAME_ERR</code>; targets without it are assumed to come from the unscaled ncount (<code>√(1+F)·ERR_test</code> with <code>--statfactor F</code>, <code>√2·ERR_test</code> by default) and are also accepted within 20 %. Error bars from fewer than 100 effective events <code>(I/ERR)²</code> are not used: the 20 % rule applies</td>
 </tr>
@@ -195,6 +204,10 @@ targets, and where that can mislead, is explained in
 <td>do not generate plots (<code>01_overview.pdf</code>, <code>02_plots.html</code>) of the test output</td>
 </tr>
 <tr>
+<td><code>--nohtml</code></td>
+<td>generate only the compact <code>01_overview.pdf</code> plots, not the interactive <code>02_plots.html</code> (which embed all monitor data)</td>
+</tr>
+<tr>
 <td><code>--permissive</code></td>
 <td>exit 0 even if some tests fail</td>
 </tr>
@@ -204,7 +217,7 @@ targets, and where that can mislead, is explained in
 </tr>
 <tr>
 <td><code>--verbose</code></td>
-<td>print a test/no-test status header before each test</td>
+<td>print a test/no-test status header before each test, and the messages from adding monitor data to the displays</td>
 </tr>
 </tbody>
 </table>
@@ -215,7 +228,9 @@ row against a chosen reference column via <code>mcplotdiff-html</code>/<code>mcc
 Each test, and each scan, is one row. Cells are coloured pass/fail by the same
 rule <code>mctest</code> used for that result set (20 %, or the <code>--nsigma</code>/<code>--pvalue</code> and
 <code>--statfactor</code> stored with the results); a scan cell shows how many points
-passed, and hovering it lists every point's value, target and percentage.</p>
+passed, and hovering it lists every point's value, target and percentage.
+Each column header links (<strong>SUCCESS</strong>/<strong>PERMISSIVE</strong>/<strong>FAILED</strong>) to that run's result table, which
+<code>mctest</code> also writes to <code>summary.txt</code> in the result folder.</p>
 <table>
 <thead>
 <tr>

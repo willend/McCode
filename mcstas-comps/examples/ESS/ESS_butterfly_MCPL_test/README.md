@@ -18,7 +18,7 @@ The below example gives a 50-50 (statistics-wise) cold/thermal beam at beamline 
 https://public.esss.dk/users/willend/MCPL/S2.mcpl.gz
 Example: sector=S beamline=2 Detector: Monitor2_xy1_I=1.59e+11
 and a 'preconditioned' version of this the file from https://public.esss.dk/users/willend/MCPL/S2_filtered.mcpl.gz
-(This file is fetched via a curl command at code-generation time)
+(This file is fetched at code-generation time by fetch_mcpl.py, only if not already cached)
 Example: sector=S beamline=2 filter=1 Detector: Monitor2_xy1_I=1.59e+11
 ```
 
@@ -39,8 +39,8 @@ Parameters in **boldface** are required; the others are optional.
 | beamline | 1 | Defines the 'beamline number' of your instrument position. Valid values are 1..10 or 1..11 depending on sector | 2 |
 | Lmin | AA | Minimum wavelength simulated | 0.2 |
 | Lmax | AA | Maximum wavelength simulated | 20 |
-| c_performance | 1 | Cold brilliance scalar performance multiplicator c_performance > 0 | 1 |
-| t_performance | 1 | Thermal brilliance scalar performance multiplicator t_performance > 0 | 1 |
+| c_performance | 1 | Cold brilliance scalar performance multiplier c_performance > 0 | 1 |
+| t_performance | 1 | Thermal brilliance scalar performance multiplier t_performance > 0 | 1 |
 | index | 1 | Target index for source focusing. Defaults to illuminate the "cold collimated" brilliance monitor, thereby suppressing "dist" | 0 |
 | dist | m | Distance from origin to focusing rectangle; at (0,0,dist) - alternatively use target_index | 2 |
 | cold | 1 | Defines the statistical fraction of events emitted from the cold part of the moderator | 10.5 |

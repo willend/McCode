@@ -1,7 +1,7 @@
 /*******************************************************************************
 *         McStas instrument definitio URL=http://www.mcstas.org
 *
-* Instrument: SEMSANS
+* Instrument: SEMSANS_instrument
 *
 * %Identification
 * Written by: Morten Sales
@@ -14,8 +14,8 @@
 * %Description
 * SEMSANS instrument with 2 isosceles triangular field coils
 *
-* %Example: -y Detector: TOF_det_I=2.87073e-09
-* %Example: debug=1 Detector: TOF_det_I=2.87073e-09
+* %Test: -y Detector: TOF_det_I=2.87073e-09
+* %Test: debug=1 Detector: TOF_det_I=2.87073e-09
 *
 * %Parameters
 * triacoil_depth: [m]   Half of the triangular coil depth in z-direction (one right triangle)
@@ -28,7 +28,7 @@
 * Guide3_depth: [m]     Depth of third guide/precession field section
 * Guide4_depth: [m]     Depth of fourth guide/precession field section
 * Bguide: [T]           Field strength of guide/precession field
-* Bextra: [T]           Field strength of extra field in guide field 1 to acheive echo
+* Bextra: [T]           Field strength of extra field in guide field 1 to achieve echo
 * Bt2: [T]              Field in first triangular coil
 * Bt1: [T]              Field in second triangular coil
 * DLambda: [AA]         Wavelength spread from source (half of it)
@@ -52,7 +52,6 @@
 * vcoil_56_pos: [m]     Position of third v-coil pair
 * triacoil_1_pos: [m]   Position of first triangular coil (centre)
 * triacoil_2_pos: [m]   Position of second triangular coil (centre)
-* grating_pos: [m]      Position of grating
 * grating_pos: [m]      Position of grating
 * detector_pos: [m]     Position of detector
 * tlow: [mu-s]          tmin of detector

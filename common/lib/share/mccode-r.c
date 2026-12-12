@@ -50,6 +50,9 @@
 #define pclose _pclose
 #endif
 #include <errno.h>
+#ifdef __APPLE__
+#include <mach/mach_time.h>
+#endif
 
 // UNIX specific headers (non-Windows)
 #if defined(__unix__) || defined(__APPLE__)
@@ -77,10 +80,13 @@ mcstatic int  mcnexus_embed_idf      = 0; /* flag to embed xml-formatted IDF fil
 #pragma acc declare create ( mcdotrace )
 int      mcallowbackprop             = 0;         /* flag to enable negative/backprop */
 
-/* OpenACC-related segmentation parameters: */
+/* OpenACC-related segmentation parameters.
+   gpu_innerloop is the trip count of one kernel launch: keep it <= INT_MAX,
+   larger OpenACC loop counts are not reliable (clamped in mcparseoptions).
+   Larger ncount is split into CPU loops around the kernel (raytrace_all). */
 int vecsize = 128;
 int numgangs = 7813;
-long gpu_innerloop = 2147483647;
+unsigned long long gpu_innerloop = 2147483647;
 
 /* Monitor_nD list/buffer-size default */
 /* Starting value may be defined using -DND_BUFFER=N */
@@ -220,7 +226,7 @@ void destroy_iarr1d(IArray1d a){
 
 IArray2d create_iarr2d(int nx, int ny){
   IArray2d arr2d;
-  arr2d = calloc(nx, sizeof(int *));
+  arr2d = nx>0 ? calloc(nx, sizeof(int *)) : NULL;
   if (!arr2d) {
     fprintf(stderr, "Error allocating IArray2d of dimension %i x %i\n",nx,ny);
     exit(-1);
@@ -251,7 +257,7 @@ IArray3d create_iarr3d(int nx, int ny, int nz){
   int i, j;
 
   // 1d
-  arr3d = calloc(nx, sizeof(int **));
+  arr3d = nx>0 && ny>0 ? calloc(nx, sizeof(int **)) : NULL;
   if (!arr3d) {
     fprintf(stderr, "Error allocating IArray3d of dimension %i x %i x %i\n",nx,ny,nz);
     exit(-1);
@@ -307,7 +313,7 @@ void destroy_darr1d(DArray1d a){
 
 DArray2d create_darr2d(int nx, int ny){
   DArray2d arr2d;
-  arr2d = calloc(nx, sizeof(double *));
+  arr2d = nx>0 ? calloc(nx, sizeof(double *)) : NULL;
   if (!arr2d) {
     fprintf(stderr, "Error allocating DArray2d of dimension %i x %i\n",nx,ny);
     exit(-1);
@@ -336,7 +342,7 @@ DArray3d create_darr3d(int nx, int ny, int nz){
   int i, j;
 
   // 1d
-  arr3d = calloc(nx, sizeof(double **));
+  arr3d = nx>0 && ny>0 ? calloc(nx, sizeof(double **)) : NULL;
   if (!arr3d) {
     fprintf(stderr, "Error allocating DArray3d of dimension %i x %i x %i\n",nx,ny,nz);
     exit(-1);
@@ -821,11 +827,12 @@ FILE *mcnew_file(char *name, char *ext, int *exists)
 
 /*******************************************************************************
 * mcdetector_statistics: compute detector statistics, error bars, [x I I_err N] 1D
+* total:             as for detector_import, replaces the sums over bins
 * RETURN:            updated detector structure
 * Used by: detector_import
 *******************************************************************************/
 MCDETECTOR mcdetector_statistics(
-  MCDETECTOR detector)
+  MCDETECTOR detector, const double *total)
 {
 
   if (!detector.p1 || !detector.m)
@@ -845,9 +852,11 @@ MCDETECTOR mcdetector_statistics(
   /* if McCode/PGPLOT and rank==1 we create a new m*4 data block=[x I E N] */
   if (detector.rank == 1 && strcasestr(detector.format,"McCode")) {
     this_p1 = (double *)calloc(detector.m*detector.n*detector.p*4, sizeof(double));
-    if (!this_p1)
-      exit(-fprintf(stderr, "Error: Out of memory creating %zi 1D " MCCODE_STRING " data set for file '%s' (detector_import)\n",
-        detector.m*detector.n*detector.p*4*sizeof(double*), detector.filename));
+    if (!this_p1) {
+      fprintf(stderr, "Error: Out of memory creating %zi 1D " MCCODE_STRING " data set for file '%s' (detector_import)\n",
+        detector.m*detector.n*detector.p*4*sizeof(double*), detector.filename);
+      exit(-1);
+    }
   }
 
   max_z = min_z = detector.p1[0];
@@ -873,9 +882,9 @@ MCDETECTOR mcdetector_statistics(
       N = detector.p0 ? detector.p0[index] : 1;
       E = detector.p2 ? detector.p2[index] : 0;
       if (detector.p2 && !israw)
-        detector.p2[index] = (*mcestimate_error_p)(detector.p0[index],detector.p1[index],detector.p2[index]); /* set sigma */
+        detector.p2[index] = (*mcestimate_error_p)(N, z, E); /* set sigma */
 
-      if (detector.rank == 1 && this_p1 && strcasestr(detector.format,"McCode")) {
+      if (this_p1) {
         /* fill-in 1D McCode array [x I E N] */
         this_p1[index*4]   = x;
         this_p1[index*4+1] = z;
@@ -914,6 +923,11 @@ MCDETECTOR mcdetector_statistics(
     smon_y = sum_y2z/sum_z-fmon_y*fmon_y; smon_y = smon_y > 0 ? sqrt(smon_y) : 0;
     mean_z = sum_z/detector.n/detector.m/detector.p;
   }
+  if (detector.p0 && strcasestr(detector.format,"list")) { /* p0 is N, see mcdetector_out_list */
+    Nsum = *detector.p0;
+    detector.p0 = NULL;
+  }
+  if (total) { Nsum = total[0]; sum_z = total[1]; P2sum = total[2]; }
   /* store statistics into detector */
   detector.intensity = sum_z;
   detector.error     = Nsum ? (*mcestimate_error_p)(Nsum, sum_z, P2sum) : 0;
@@ -927,8 +941,7 @@ MCDETECTOR mcdetector_statistics(
   detector.halfwidthY= smon_y;
 
   /* if McCode/PGPLOT and rank==1 replace p1 with new m*4 1D McCode and clear others */
-  if (detector.rank == 1 && this_p1 && strcasestr(detector.format,"McCode")) {
-
+  if (this_p1) {
     detector.p1 = this_p1;
     detector.n  = detector.m; detector.m  = 4;
     detector.p0 = detector.p2 = NULL;
@@ -967,6 +980,7 @@ MCDETECTOR mcdetector_statistics(
 /*******************************************************************************
 * detector_import: build detector structure, merge non-lists from MPI
 *                    compute basic stat, write "Detector:" line
+* total:             NULL for an intensity, else see mcdetector_write_1D
 * RETURN:            detector structure. Invalid data if detector.p1 == NULL
 *                    Invalid detector sets m=0 and filename=""
 *                    Simulation data  sets m=0 and filename=siminfo_name
@@ -981,7 +995,8 @@ MCDETECTOR detector_import(
   double x1, double x2, double y1, double y2, double z1, double z2,
   char *filename,
   double *p0, double *p1, double *p2,
-  Coords position, Rotation rotation, int index)
+  Coords position, Rotation rotation, int index,
+  const double *total)
 {
   time_t t;       /* for detector.date */
   long   date_l;  /* date as a long number */
@@ -1039,6 +1054,7 @@ MCDETECTOR detector_import(
   else
     snprintf(detector.ncount, CHAR_BUF_LENGTH, "%g/%g", (double)mcget_run_num(), (double)mcget_ncount());
 
+  detector.ismean     = total != NULL;
   detector.p0         = p0;
   detector.p1         = p1;
   detector.p2         = p2;
@@ -1089,19 +1105,19 @@ MCDETECTOR detector_import(
   snprintf(detector.position, CHAR_BUF_LENGTH, "%g %g %g", position.x, position.y, position.z);
   /* may also store actual detector orientation in the future */
 
-  strncpy(detector.title,      title && strlen(title) ? title : component,       CHAR_BUF_LENGTH);
-  strncpy(detector.xlabel,     xlabel && strlen(xlabel) ? xlabel : "X", CHAR_BUF_LENGTH); /* axis labels */
-  strncpy(detector.ylabel,     ylabel && strlen(ylabel) ? ylabel : "Y", CHAR_BUF_LENGTH);
-  strncpy(detector.zlabel,     zlabel && strlen(zlabel) ? zlabel : "Z", CHAR_BUF_LENGTH);
-  strncpy(detector.xvar,       xvar && strlen(xvar) ? xvar :       "x", CHAR_BUF_LENGTH); /* axis variables */
-  strncpy(detector.yvar,       yvar && strlen(yvar) ? yvar :       detector.xvar, CHAR_BUF_LENGTH);
-  strncpy(detector.zvar,       zvar && strlen(zvar) ? zvar :       detector.yvar, CHAR_BUF_LENGTH);
+  snprintf(detector.title, CHAR_BUF_LENGTH, "%s", title && strlen(title) ? title : component);
+  snprintf(detector.xlabel, CHAR_BUF_LENGTH, "%s", xlabel && strlen(xlabel) ? xlabel : "X"); /* axis labels */
+  snprintf(detector.ylabel, CHAR_BUF_LENGTH, "%s", ylabel && strlen(ylabel) ? ylabel : "Y");
+  snprintf(detector.zlabel, CHAR_BUF_LENGTH, "%s", zlabel && strlen(zlabel) ? zlabel : "Z");
+  snprintf(detector.xvar, CHAR_BUF_LENGTH, "%s", xvar && strlen(xvar) ? xvar :       "x"); /* axis variables */
+  snprintf(detector.yvar, CHAR_BUF_LENGTH, "%s", yvar && strlen(yvar) ? yvar :       detector.xvar);
+  snprintf(detector.zvar, CHAR_BUF_LENGTH, "%s", zvar && strlen(zvar) ? zvar :       detector.yvar);
 
   /* set "variables" as e.g. "I I_err N" */
   strcpy(c, "I ");
-  if (strlen(detector.zvar))      strncpy(c, detector.zvar,32);
-  else if (strlen(detector.yvar)) strncpy(c, detector.yvar,32);
-  else if (strlen(detector.xvar)) strncpy(c, detector.xvar,32);
+  if (strlen(detector.zvar))      snprintf(c, 33, "%s", detector.zvar);
+  else if (strlen(detector.yvar)) snprintf(c, 33, "%s", detector.yvar);
+  else if (strlen(detector.xvar)) snprintf(c, 33, "%s", detector.xvar);
 
   if (detector.rank == 1)
     snprintf(detector.variables, CHAR_BUF_LENGTH, "%s %s %s_err N", detector.xvar, c, c);
@@ -1140,7 +1156,7 @@ MCDETECTOR detector_import(
 #endif /* USE_MPI */
 
   /* compute statistics, Nsum, intensity, Error bars */
-  detector = mcdetector_statistics(detector);
+  detector = mcdetector_statistics(detector, total);
 
 #ifdef USE_MPI
   /* slaves are done */
@@ -1156,11 +1172,11 @@ MCDETECTOR detector_import(
   if (!strcasestr(detector.format,"list")) {
     if (!strcmp(detector.component, instrument_name)) {
       if (strlen(detector.filename))  /* we name it from its filename, or from its title */
-        strncpy(c, detector.filename, CHAR_BUF_LENGTH);
+        snprintf(c, CHAR_BUF_LENGTH, "%s", detector.filename);
       else
         snprintf(c, CHAR_BUF_LENGTH, "%s", instrument_name);
     } else
-      strncpy(c, detector.component, CHAR_BUF_LENGTH);  /* usual detectors written by components */
+      snprintf(c, CHAR_BUF_LENGTH, "%s", detector.component);  /* usual detectors written by components */
 
     printf("Detector: %s_I=%g %s_ERR=%g %s_N=%g",
            c, detector.intensity,
@@ -1237,6 +1253,21 @@ static void mcinfo_out(char *pre, FILE *f)
   fprintf(f, "%sEmbedded_runtime: %s\n", pre, "yes");
 #else
   fprintf(f, "%sEmbedded_runtime: %s\n", pre, "no");
+#endif
+#ifdef USE_MPI
+  fprintf(f, "%sMPI_enabled: %s\n", pre, "yes");
+#else
+  fprintf(f, "%sMPI_enabled: %s\n", pre, "no");
+#endif
+#ifdef OPENACC
+  fprintf(f, "%sOpenACC_enabled: %s\n", pre, "yes");
+#else
+  fprintf(f, "%sOpenACC_enabled: %s\n", pre, "no");
+#endif
+#ifdef USE_NEXUS
+  fprintf(f, "%sNeXus_enabled: %s\n", pre, "yes");
+#else
+  fprintf(f, "%sNeXus_enabled: %s\n", pre, "no");
 #endif
 
   fflush(f);
@@ -1365,6 +1396,7 @@ mcdatainfo_out(char *pre, FILE *f, MCDETECTOR detector)
   fprintf(f, !mcget_run_num() || mcget_run_num() >= mcget_ncount() ?
              "%sNcount: %s\n" :
              "%sratio: %s\n",  pre, detector.ncount);
+  fprintf(f, "%smean: %s\n", pre, detector.ismean ? "yes" : "no");
 
   if (strlen(detector.filename)) {
     fprintf(f, "%sfilename: %s\n", pre, detector.filename);
@@ -1539,7 +1571,7 @@ MCDETECTOR mcdetector_out_2D_ascii(MCDETECTOR detector)
 static char *strcpy_valid(char *valid, char *original)
 {
   long i;
-  int  n=CHAR_BUF_LENGTH; /* max length of valid names */
+  int  n=CHAR_BUF_LENGTH-1; /* max length of valid names, leaving room for '\0' */
 
   if (original == NULL || !strlen(original)) return(NULL);
 
@@ -1940,8 +1972,7 @@ char *mcinfo_readfile(char *filename)
   if (!f) return(NULL);
   fseek(f, 0, SEEK_END);
   long fsize = ftell(f);
-  rewind(f);
-  char *string = fsize >= 0 ? malloc(fsize + 1) : NULL;
+  char *string = fsize >= 0 && !fseek(f, 0, SEEK_SET) ? malloc(fsize + 1) : NULL;
   if (string) string[fread(string, 1, fsize, f)] = 0;
   fclose(f);
   return(string);
@@ -2031,10 +2062,10 @@ static void mcinfo_out_nexus(NXhandle f)
         nxprintattr(f, "MCCODE_STRING", MCCODE_STRING);
         NXclosedata(f);
         nxprintf (f,"instrument_source", "%s " MCCODE_NAME " " MCCODE_PARTICLE " Monte Carlo simulation", instrument_name);
-        free(buffer);
       } else
         nxprintf (f, "description", "File %s not found (instrument description %s is missing)",
           instrument_source, instrument_name);
+      free(buffer);
 
       if (mcnexus_embed_idf) {
         /* add Mantid/IDF.xml when available */
@@ -2097,7 +2128,7 @@ static void mcinfo_out_nexus(NXhandle f)
         for(i = 0; i < numipar; i++) {
           if (mcget_run_num() || (mcinputtable[i].val && strlen(mcinputtable[i].val))) {
             if (mcinputtable[i].par == NULL)
-              strncpy(string, (mcinputtable[i].val ? mcinputtable[i].val : ""), CHAR_BUF_LENGTH);
+              snprintf(string, CHAR_BUF_LENGTH, "%s", (mcinputtable[i].val ? mcinputtable[i].val : ""));
             else
               (*mcinputtypes[mcinputtable[i].type].printer)(string, mcinputtable[i].par);
 
@@ -2734,6 +2765,7 @@ mcdatainfo_out_nexus(NXhandle f, MCDETECTOR detector)
 	      nxprintattr(f, !mcget_run_num() || mcget_run_num() >= mcget_ncount() ?
 			  "Ncount" :
 			  "ratio", "%s",  detector.ncount);
+	      nxprintattr(f, "mean", "%s", detector.ismean ? "yes" : "no");
 
 	      if (strlen(detector.filename)) {
 		nxprintattr(f, "filename", "%s", detector.filename);
@@ -3040,7 +3072,7 @@ FILE *siminfo_init(FILE *f)
     mcformat="McCode";
 #ifdef USE_NEXUS
   } else if (strcasestr(mcformat, "NeXus")) {
-    /* Do nothing */
+    mcformat="NeXus";
 #endif
   } else {
     fprintf(stderr,
@@ -3112,6 +3144,34 @@ static void mclist_vds_write(void);
 #endif
 
 /*******************************************************************************
+*   Timing: monotonic wall clock of INITIALIZE, TRACE and FINALLY (master only)
+*******************************************************************************/
+long long mccode_time_ns(void)
+{
+#if defined(_WIN32)
+  LARGE_INTEGER c, f;
+  QueryPerformanceCounter(&c);
+  QueryPerformanceFrequency(&f);
+  return (c.QuadPart/f.QuadPart)*1000000000LL
+       + (c.QuadPart%f.QuadPart)*1000000000LL/f.QuadPart;
+#elif defined(__APPLE__)
+  // CLOCK_MONOTONIC has only microsecond resolution on macOS
+  static mach_timebase_info_data_t tb;
+  if (!tb.denom) mach_timebase_info(&tb);
+  return (long long)(mach_absolute_time()*tb.numer/tb.denom);
+#else
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (long long)ts.tv_sec*1000000000LL + ts.tv_nsec;
+#endif
+}
+
+// durations in ns, set by mccode_main(); mctime_finally_t0 is 0 unless the normal end was reached
+long long mctime_init_ns = 0;
+long long mctime_trace_ns = 0;
+long long mctime_finally_t0 = 0;
+
+/*******************************************************************************
 *   siminfo_close:  close SIM
 *******************************************************************************/
 void siminfo_close()
@@ -3120,11 +3180,17 @@ void siminfo_close()
   if(mpi_node_rank == mpi_node_root) {
 #endif
   if(siminfo_file && !mcdisable_output_files) {
+    long long tfinally = mctime_finally_t0 ? mccode_time_ns() - mctime_finally_t0 : 0;
 #ifdef USE_NEXUS
     if (mcformat && strcasestr(mcformat, "NeXus")) {
       time_t t=time(NULL);
       nxprintf(nxhandle, "end_time", "%s", ctime(&t));
       nxprintf(nxhandle, "duration", "%li", (long)t-mcstartdate);
+      if (mctime_finally_t0) {
+        nxprintf(nxhandle, "timing_init", "%.2f [s]", mctime_init_ns*1e-9);
+        nxprintf(nxhandle, "timing_trace", "%.2f [s]", mctime_trace_ns*1e-9);
+        nxprintf(nxhandle, "timing_finally", "%.2f [s]", tfinally*1e-9);
+      }
       NXclosegroup(nxhandle); /* NXentry */
       NXclose(&nxhandle);
 #ifdef USE_MPI
@@ -3132,6 +3198,14 @@ void siminfo_close()
 #endif
     } else {
 #endif
+      // ponytail: master's values only, no MPI reduction
+      if (mctime_finally_t0) {
+        siminfo_out("\nbegin timing\n");
+        siminfo_out("  Init: %.2f [s]\n", mctime_init_ns*1e-9);
+        siminfo_out("  Trace: %.2f [s]\n", mctime_trace_ns*1e-9);
+        siminfo_out("  Finally: %.2f [s]\n", tfinally*1e-9);
+        siminfo_out("end timing\n");
+      }
       fclose(siminfo_file);
 #ifdef USE_NEXUS
     }
@@ -3144,12 +3218,13 @@ void siminfo_close()
 } /* siminfo_close */
 
 /*******************************************************************************
-* mcdetector_out_0D: wrapper for 0D (single value).
+* mcdetector_write_0D / mcdetector_out_0D: wrapper for 0D (single value).
 *   Output single detector/monitor data (p0, p1, p2).
-*   Title is t, component name is c.
+*   Title is t, component name is c. total is as for mcdetector_write_1D.
 *******************************************************************************/
-MCDETECTOR mcdetector_out_0D(char *t, double p0, double p1, double p2,
-			     char *c, Coords posa, Rotation rota, int index)
+static MCDETECTOR mcdetector_write_0D(char *t, double p0, double p1, double p2,
+			     char *c, Coords posa, Rotation rota, int index,
+                  const double *total)
 {
   /* import and perform basic detector analysis (and handle MPI reduce) */
   MCDETECTOR detector = detector_import(mcformat,
@@ -3158,7 +3233,7 @@ MCDETECTOR mcdetector_out_0D(char *t, double p0, double p1, double p2,
     "I", "", "",
     "I", "", "",
     0, 0, 0, 0, 0, 0, c,
-    &p0, &p1, &p2, posa, rota, index); /* write Detector: line */
+    &p0, &p1, &p2, posa, rota, index, total); /* write Detector: line */
 
 #ifdef USE_NEXUS
   if (strcasestr(detector.format, "NeXus"))
@@ -3167,12 +3242,18 @@ MCDETECTOR mcdetector_out_0D(char *t, double p0, double p1, double p2,
 #endif
     return(mcdetector_out_0D_ascii(detector));
 
+} /* mcdetector_write_0D */
+
+MCDETECTOR mcdetector_out_0D(char *t, double p0, double p1, double p2,
+			     char *c, Coords posa, Rotation rota, int index)
+{
+  return(mcdetector_write_0D(t, p0, p1, p2, c, posa, rota, index, NULL));
 } /* mcdetector_out_0D */
 
 
 
 /*******************************************************************************
-* mcdetector_out_1D: wrapper for 1D.
+* mcdetector_write_1D / mcdetector_out_1D: wrapper for 1D.
 *   Output 1d detector data (p0, p1, p2) for n bins linearly
 *   distributed across the range x1..x2 (x1 is lower limit of first
 *   bin, x2 is upper limit of last bin). Title is t, axis labels are xl
@@ -3193,12 +3274,17 @@ MCDETECTOR mcdetector_out_0D(char *t, double p0, double p1, double p2,
 *   Not included in the macro, and here forwarded to detector_import:
 *   c:    ?
 *   posa: ?
+*   total: NULL for an intensity (mcdetector_out_1D). For a mean
+*          (mcdetector_out_1D_mean): its N, mean and p2 over all bins,
+*          used for the header total and Detector: line, and the
+*          output is marked "mean: yes".
 *******************************************************************************/
-MCDETECTOR mcdetector_out_1D(char *t, char *xl, char *yl,
+static MCDETECTOR mcdetector_write_1D(char *t, char *xl, char *yl,
         char *xvar, double x1, double x2,
         long n,
         double *p0, double *p1, double *p2, char *f,
-        char *c, Coords posa, Rotation rota, int index)
+        char *c, Coords posa, Rotation rota, int index,
+                  const double *total)
 {
   /* import and perform basic detector analysis (and handle MPI_Reduce) */
   // detector_import calls mcdetector_statistics, which will return different
@@ -3210,7 +3296,7 @@ MCDETECTOR mcdetector_out_1D(char *t, char *xl, char *yl,
     xl, yl, (n > 1 ? "Signal per bin" : " Signal"),
     xvar, "(I,I_err)", "I",
     x1, x2, 0, 0, 0, 0, f,
-    p0, p1, p2, posa, rota, index); /* write Detector: line */
+    p0, p1, p2, posa, rota, index, total); /* write Detector: line */
   if (!detector.p1 || !detector.m) return(detector);
 
 #ifdef USE_NEXUS
@@ -3232,10 +3318,19 @@ MCDETECTOR mcdetector_out_1D(char *t, char *xl, char *yl,
   }
   return detector;
 
+} /* mcdetector_write_1D */
+
+MCDETECTOR mcdetector_out_1D(char *t, char *xl, char *yl,
+        char *xvar, double x1, double x2,
+        long n,
+        double *p0, double *p1, double *p2, char *f,
+        char *c, Coords posa, Rotation rota, int index)
+{
+  return(mcdetector_write_1D(t, xl, yl, xvar, x1, x2, n, p0, p1, p2, f, c, posa, rota, index, NULL));
 } /* mcdetector_out_1D */
 
 /*******************************************************************************
-* mcdetector_out_2D: wrapper for 2D.
+* mcdetector_write_2D / mcdetector_out_2D: wrapper for 2D.
 *   Special case for list: master creates file first, then slaves append their
 *   blocks without header-
 *
@@ -3257,12 +3352,14 @@ MCDETECTOR mcdetector_out_1D(char *t, char *xl, char *yl,
 *   c:    ?
 *   posa: ?
 *   rota: ?
+*   total: as for mcdetector_write_1D (mcdetector_out_2D_mean for a mean)
 *******************************************************************************/
-MCDETECTOR mcdetector_out_2D(char *t, char *xl, char *yl,
+static MCDETECTOR mcdetector_write_2D(char *t, char *xl, char *yl,
                   double x1, double x2, double y1, double y2,
                   long m, long n,
                   double *p0, double *p1, double *p2, char *f,
-		  char *c, Coords posa, Rotation rota, int index)
+		  char *c, Coords posa, Rotation rota, int index,
+                  const double *total)
 {
   char xvar[CHAR_BUF_LENGTH];
   char yvar[CHAR_BUF_LENGTH];
@@ -3283,7 +3380,7 @@ MCDETECTOR mcdetector_out_2D(char *t, char *xl, char *yl,
       yl, "", "Signal per bin",
       yvar, "(I,Ierr)", "I",
       y1, y2, x1, x2, 0, 0, f,
-      p0, p1, p2, posa, rota, index); /* write Detector: line */
+      p0, p1, p2, posa, rota, index, total); /* write Detector: line */
   } else if (labs(n)==1) {/* m>1 on X, n==1 on Y: 1D, no Y axis*/
     detector = detector_import(mcformat,
       c, (t ? t : MCCODE_STRING " 1D data"),
@@ -3291,7 +3388,7 @@ MCDETECTOR mcdetector_out_2D(char *t, char *xl, char *yl,
       xl, "", "Signal per bin",
       xvar, "(I,Ierr)", "I",
       x1, x2, y1, y2, 0, 0, f,
-      p0, p1, p2, posa, rota, index); /* write Detector: line */
+      p0, p1, p2, posa, rota, index, total); /* write Detector: line */
   }else {
     detector = detector_import(mcformat,
       c, (t ? t : MCCODE_STRING " 2D data"),
@@ -3299,7 +3396,7 @@ MCDETECTOR mcdetector_out_2D(char *t, char *xl, char *yl,
       xl, yl, "Signal per bin",
       xvar, yvar, "I",
       x1, x2, y1, y2, 0, 0, f,
-      p0, p1, p2, posa, rota, index); /* write Detector: line */
+      p0, p1, p2, posa, rota, index, total); /* write Detector: line */
   }
 
   if (!detector.p1 || !detector.m) return(detector);
@@ -3311,7 +3408,100 @@ MCDETECTOR mcdetector_out_2D(char *t, char *xl, char *yl,
 #endif
     return(mcdetector_out_2D_ascii(detector));
 
+} /* mcdetector_write_2D */
+
+MCDETECTOR mcdetector_out_2D(char *t, char *xl, char *yl,
+                  double x1, double x2, double y1, double y2,
+                  long m, long n,
+                  double *p0, double *p1, double *p2, char *f,
+		  char *c, Coords posa, Rotation rota, int index)
+{
+  return(mcdetector_write_2D(t, xl, yl, x1, x2, y1, y2, m, n, p0, p1, p2, f, c, posa, rota, index, NULL));
 } /* mcdetector_out_2D */
+
+/*******************************************************************************
+* mcdetector_mean: N, mean and its p2 for n bins, from the sums over events of
+*   1, w, w^2, w*v and w*v^2. Returns the 3 arrays in one block, to be freed.
+*   The error is sqrt(variance/Neff), with Neff=sum(w)^2/sum(w^2). p2 is such that
+*   mcestimate_error returns it, as corrected for N-1 (the mean if N=1).
+*   N, mean and p2 over all bins go to total, for the header.
+*   MPI: all is on the root, other nodes have 0, for the later sum over nodes.
+*******************************************************************************/
+static double *mcdetector_mean(long n, double *p0, double *w, double *w2, double *p1, double *p2,
+                  double *total)
+{
+  long    i, j, n1 = n+1;                      /* last one is the sum over bins */
+  double *in[5] = {p0, p1, p2, w, w2};
+  double *b     = (double *)calloc(5*n1, sizeof(double));
+  double *N = b, *P1 = b+n1, *P2 = b+2*n1, *W = b+3*n1, *W2 = b+4*n1;
+  if (!b) {
+    fprintf(stderr, "Error: Out of memory for %li bins (mcdetector_mean)\n", n);
+    exit(-1);
+  }
+  for (j=0; j<5; j++)
+    for (i=0; i<n; i++) {
+      b[j*n1+i]  = in[j][i];
+      b[j*n1+n] += in[j][i];
+    }
+#ifdef USE_MPI
+  if (mpi_node_count > 1) {
+    mc_MPI_Sum(b, 5*n1);
+    if (mpi_node_rank != mpi_node_root) memset(b, 0, 5*n1*sizeof(double));
+  }
+#endif
+  for (i=0; i<n1; i++) {
+    double mean = W[i] ? P1[i]/W[i] : 0;
+    double var  = W[i] ? P2[i]/W[i] - mean*mean : 0;
+    P1[i] = mean;
+    P2[i] = 0;
+    if (W[i] && N[i] > 1)
+      P2[i] = (var > 0 ? var*W2[i]/(W[i]*W[i]) : 0) + mean*mean/(N[i]*N[i]);
+  }
+  for (j=0; j<3; j++) total[j] = b[j*n1+n];
+  return(b);
+} /* mcdetector_mean */
+
+/*******************************************************************************
+* mcdetector_out_0D/1D/2D_mean: as mcdetector_out_0D/1D/2D, for a mean
+*******************************************************************************/
+static MCDETECTOR mcdetector_mean_end(MCDETECTOR detector, double *b)
+{
+  free(b);
+  detector.p0 = detector.p1 = detector.p2 = NULL;
+  return(detector);
+} /* mcdetector_mean_end */
+
+MCDETECTOR mcdetector_out_0D_mean(char *t, double p0, double w, double w2, double p1, double p2,
+                  char *c, Coords posa, Rotation rota, int index)
+{
+  double  total[3];
+  double *b = mcdetector_mean(1, &p0, &w, &w2, &p1, &p2, total);
+  return(mcdetector_mean_end(mcdetector_write_0D(t, b[0], b[2], b[4], c, posa, rota, index, total), b));
+} /* mcdetector_out_0D_mean */
+
+MCDETECTOR mcdetector_out_1D_mean(char *t, char *xl, char *yl,
+                  char *xvar, double x1, double x2, long n,
+                  double *p0, double *w, double *w2, double *p1, double *p2, char *f,
+                  char *c, Coords posa, Rotation rota, int index)
+{
+  long    nb = labs(n), n1 = nb+1;
+  double  total[3];
+  double *b  = mcdetector_mean(nb, p0, w, w2, p1, p2, total);
+  return(mcdetector_mean_end(mcdetector_write_1D(t, xl, yl, xvar, x1, x2, n, b, b+n1, b+2*n1, f,
+    c, posa, rota, index, total), b));
+} /* mcdetector_out_1D_mean */
+
+MCDETECTOR mcdetector_out_2D_mean(char *t, char *xl, char *yl,
+                  double x1, double x2, double y1, double y2, long m, long n,
+                  double *p0, double *w, double *w2, double *p1, double *p2, char *f,
+                  char *c, Coords posa, Rotation rota, int index)
+{
+  long    nb = labs(m*n), n1 = nb+1;
+  double  total[3];
+  double *b  = mcdetector_mean(nb, p0, w, w2, p1, p2, total);
+  return(mcdetector_mean_end(mcdetector_write_2D(t, xl, yl, x1, x2, y1, y2, m, n, b, b+n1, b+2*n1, f,
+    c, posa, rota, index, total), b));
+} /* mcdetector_out_2D_mean */
 
 /*******************************************************************************
 * mcdetector_list_import: build the MCDETECTOR structure for a 2D_list call
@@ -3343,7 +3533,7 @@ static MCDETECTOR mcdetector_list_import(char *t, char *xl, char *yl,
       yl, "", "Signal per bin",
       yvar, "(I,Ierr)", "I",
       y1, y2, x1, x2, 0, 0, f,
-      p0, p1, p2, posa, rota, index); /* write Detector: line */
+      p0, p1, p2, posa, rota, index, NULL); /* write Detector: line */
   } else if (!islist && labs(n)==1) {/* m>1 on X, n==1 on Y: 1D, no Y axis*/
     detector = detector_import(mcformat,
       c, (t ? t : MCCODE_STRING " 1D data"),
@@ -3351,7 +3541,7 @@ static MCDETECTOR mcdetector_list_import(char *t, char *xl, char *yl,
       xl, "", "Signal per bin",
       xvar, "(I,Ierr)", "I",
       x1, x2, y1, y2, 0, 0, f,
-      p0, p1, p2, posa, rota, index); /* write Detector: line */
+      p0, p1, p2, posa, rota, index, NULL); /* write Detector: line */
   }else {
     detector = detector_import(mcformat,
       c, (t ? t : MCCODE_STRING " 2D data"),
@@ -3359,7 +3549,7 @@ static MCDETECTOR mcdetector_list_import(char *t, char *xl, char *yl,
       xl, yl, "Signal per bin",
       xvar, yvar, "I",
       x1, x2, y1, y2, 0, 0, f,
-     p0, p1, p2, posa, rota, index); /* write Detector: line */
+     p0, p1, p2, posa, rota, index, NULL); /* write Detector: line */
   }
 
   if (options && strlen(options)) {
@@ -3637,7 +3827,14 @@ static void mclist_vds_write(void)
     free(v->rows);
     free(v);
   }
-  if (fid >= 0) H5Fclose(fid);
+  if (fid >= 0) {
+    H5Fclose(fid);
+    printf("\nNOTE: event lists in %s.h5 (master file) link to mccode_node*.h5.\n"
+      "      * Keep all files together; copy or transfer them as a set.\n"
+      "      * To merge into one self-contained file, run:\n\n"
+      "        h5repack -l CONTI %s.h5 flat.h5\n\n",
+      siminfo_name, siminfo_name);
+  }
   free(file);
 } /* mclist_vds_write */
 
@@ -3668,8 +3865,13 @@ static MCDETECTOR mcdetector_out_list_nexus_mpi(char *t, char *xl, char *yl,
   /* final save: collective, only the row counts are sent */
   mine[0] = total > 0 ? total : 0;
   mine[1] = total > 0 ? cols  : 0;
-  if (mpi_node_rank == mpi_node_root)
+  if (mpi_node_rank == mpi_node_root) {
     counts = (long long *)calloc(2*mpi_node_count, sizeof(long long));
+    if (!counts) {
+      fprintf(stderr, "Error: Out of memory gathering list sizes (mcdetector_out_list_nexus_mpi)\n");
+      exit(-1);
+    }
+  }
   MPI_Gather(mine, 2, MPI_LONG_LONG, counts, 2, MPI_LONG_LONG,
     mpi_node_root, MPI_COMM_WORLD);
 
@@ -3734,7 +3936,6 @@ static long long mclist_spool_blocks(FILE *sp)
   long long blocks = 0, hdr[2];
   double    scratch[4096];
   if (!sp) return(0);
-  rewind(sp);
   while (fread(hdr, sizeof(hdr), 1, sp) == 1) {
     long long count = llabs(hdr[0])*llabs(hdr[1]);
     while (count > 0) {
@@ -3745,7 +3946,11 @@ static long long mclist_spool_blocks(FILE *sp)
     if (count) break; /* incomplete last block: ignored */
     blocks++;
   }
-  rewind(sp);
+  if (fseek(sp, 0, SEEK_SET)) { /* rewind() can not report failure */
+    fprintf(stderr, "Error: [MPI node %i] could not rewind spool file (mclist_spool_blocks)\n", mpi_node_rank);
+    MPI_Abort(MPI_COMM_WORLD, 1);
+    exit(-1);
+  }
   return(blocks);
 }
 
@@ -3795,19 +4000,25 @@ static MCDETECTOR mcdetector_out_list_mpi(char *t, char *xl, char *yl,
   long long *blocks  = NULL;
   char      *spool   = NULL;
   FILE      *sp      = NULL;
+  int        master  = (mpi_node_rank == mpi_node_root);
 
-  if (mpi_node_rank != mpi_node_root) {
+  if (!master) {
     spool = mclist_spool_name(f, c, index, mpi_node_rank);
     if (spool) sp = fopen(spool, "rb");
     spooled = mclist_spool_blocks(sp);
     nblocks = spooled + (rows && cols ? 1 : 0);
-  } else
+  } else {
     blocks = (long long *)calloc(mpi_node_count, sizeof(long long));
+    if (!blocks) {
+      fprintf(stderr, "Error: Out of memory gathering list sizes (mcdetector_out_list_mpi)\n");
+      exit(-1);
+    }
+  }
 
   MPI_Gather(&nblocks, 1, MPI_LONG_LONG, blocks, 1, MPI_LONG_LONG,
     mpi_node_root, MPI_COMM_WORLD);
 
-  if (mpi_node_rank != mpi_node_root) {
+  if (!master) {
     /* send spooled blocks, then the current one */
     long long hdr[2], sent = 0;
     while (sent < nblocks) {
@@ -3816,7 +4027,7 @@ static MCDETECTOR mcdetector_out_list_mpi(char *t, char *xl, char *yl,
       if (sent < spooled) {
         count = 0;
         buf   = NULL;
-        if (fread(hdr, sizeof(hdr), 1, sp) == 1) {
+        if (sp && fread(hdr, sizeof(hdr), 1, sp) == 1) {
           count = llabs(hdr[0])*llabs(hdr[1]);
           buf   = (double *)malloc(count*sizeof(double));
         }
@@ -3824,6 +4035,7 @@ static MCDETECTOR mcdetector_out_list_mpi(char *t, char *xl, char *yl,
           fprintf(stderr, "Error: [MPI node %i] could not read spooled events from '%s' (mcdetector_out_list_mpi)\n",
             mpi_node_rank, spool);
           MPI_Abort(MPI_COMM_WORLD, 1);
+          exit(-1); /* not reached: tells the analyzer this path ends */
         }
       } else { /* spool exhausted: current block */
         hdr[0] = m; hdr[1] = n; count = rows*cols;
@@ -3977,10 +4189,10 @@ MCDETECTOR mcdetector_out_2D_list(char *t, char *xl, char *yl,
 
 /*******************************************************************************
 * mcdetector_out_list: wrapper for list output (calls out_2D with mcformat+"list").
-*   m=number of events, n=size of each event
+*   m=number of events, n=size of each event, N=events received (more than m if truncated)
 *******************************************************************************/
 MCDETECTOR mcdetector_out_list(char *t, char *xl, char *yl,
-                  long m, long n,
+                  long m, long n, double N,
                   double *p1, char *f,
 			       char *c, Coords posa, Rotation rota, char* options, int index)
 {
@@ -3995,10 +4207,13 @@ MCDETECTOR mcdetector_out_list(char *t, char *xl, char *yl,
   strcpy(format_new, mcformat);
   strcat(format_new, " list");
   mcformat = format_new;
+#ifdef USE_MPI
+  if (mcsave_final && mpi_node_count > 1) mc_MPI_Sum(&N, 1);
+#endif
   detector = mcdetector_out_2D_list(t, xl, yl,
                   1,labs(m),1,labs(n),
                   m,n,
-                  NULL, p1, NULL, f,
+                  &N, p1, NULL, f,
 		  c, posa,rota,options, index);
 
   mcformat = format_org;
@@ -4470,9 +4685,10 @@ void mcdis_polygon(int count, ...){
 
   double x0=0,y0=0,z0=0; /* Used for centre-of-mass in trace==2 */
 
-  x=malloc(count*sizeof(double));
-  y=malloc(count*sizeof(double));
-  z=malloc(count*sizeof(double));
+  if (count < 1) return;
+  x=calloc(count, sizeof(double));
+  y=calloc(count, sizeof(double));
+  z=calloc(count, sizeof(double));
   if (!x || !y || !z) {
     fprintf(stderr,"Error initializing polygon set size %i\n",count);
     exit(-1);
@@ -4521,7 +4737,7 @@ void mcdis_polygon(int count, ...){
     char *json_string = malloc(estimated_size);
     if (json_string == NULL) {
         fprintf(stderr, "Memory allocation failed.\n");
-        return;
+        exit(-1);
     }
 
     char *ptr = json_string;
@@ -5026,6 +5242,24 @@ long sort_absorb_last(_class_particle* particles, _class_particle* pbuffer, long
 /*
 *  Fallback serial version of the one above.
 */
+/* particle_uservar_offset: byte offset of a USERVAR in _class_particle, see
+   PARTICLE_USERVAR. Host only, uses the cogen'd particle_getvar_void. */
+long particle_uservar_offset(char *name, char *compname) {
+  char fullname[256];
+  int s = 1;
+  _class_particle tmp;
+  if (compname)
+    snprintf(fullname, sizeof(fullname), "%s_%i", name, _getcomp_index(compname));
+  else
+    snprintf(fullname, sizeof(fullname), "%s", name);
+  char *ptr = (char*)particle_getvar_void(&tmp, fullname, &s);
+  if (s) {
+    fprintf(stderr, "Error: no USERVAR %s (component %s)\n", fullname, compname ? compname : "none");
+    exit(-1);
+  }
+  return ptr - (char*)&tmp;
+}
+
 long sort_absorb_last_serial(_class_particle* particles, long len) {
   long i = 0;
   long j = len - 1;
@@ -5295,6 +5529,7 @@ int solve_2nd_order(double *t0, double *t1, double A, double B, double C){
 
   dt0=0;
   dt1=0;
+  *t0=0;
   if(t1){ *t1=0;}
 
   /*protect against rounding errors by locally equating DBL_EPSILON with 0*/
@@ -6110,7 +6345,7 @@ mcreadparams(void)
       if (!len || (len == 1 && (buf[0] == '\n' || buf[0] == '\r')))
       {
         if (mcinputtable[i].val && strlen(mcinputtable[i].val)) {
-          strncpy(buf, mcinputtable[i].val, CHAR_BUF_LENGTH);  /* use default value */
+          snprintf(buf, CHAR_BUF_LENGTH, "%s", mcinputtable[i].val);  /* use default value */
           len = strlen(buf);
         }
       }
@@ -6162,7 +6397,7 @@ mcparseoptions(int argc, char *argv[])
       {
         int  status;
         char buf[CHAR_BUF_LENGTH];
-        strncpy(buf, mcinputtable[j].val, CHAR_BUF_LENGTH);
+        snprintf(buf, CHAR_BUF_LENGTH, "%s", mcinputtable[j].val);
         status = (*mcinputtypes[mcinputtable[j].type].getparm)
                    (buf, mcinputtable[j].par);
         if(!status) fprintf(stderr, "Invalid '%s' default value %s in instrument definition (mcparseoptions)\n", mcinputtable[j].name, buf);
@@ -6280,10 +6515,10 @@ mcparseoptions(int argc, char *argv[])
       numgangs=atoi(argv[++i]);
     }
     else if(!strncmp("--gpu_innerloop=", argv[i], 16)) {
-      gpu_innerloop=(long)strtod(&argv[i][16], NULL);
+      gpu_innerloop=(unsigned long long)strtod(&argv[i][16], NULL);
     }
     else if(!strcmp("--gpu_innerloop", argv[i]) && (i + 1) < argc) {
-      gpu_innerloop=(long)strtod(argv[++i], NULL);
+      gpu_innerloop=(unsigned long long)strtod(argv[++i], NULL);
     }
 
     else if(!strcmp("--no-output-files", argv[i]))
@@ -6351,6 +6586,14 @@ mcparseoptions(int argc, char *argv[])
       }
   }
   free(paramsetarray);
+#ifdef OPENACC
+  if (gpu_innerloop > INT_MAX) {
+    MPI_MASTER(
+      printf("Warning: --gpu_innerloop capped at %d (OpenACC kernel limit)\n", INT_MAX);
+    );
+    gpu_innerloop = INT_MAX;
+  }
+#endif
 #ifdef USE_MPI
   if (mcdotrace) mpi_node_count=1; /* disable threading when in trace mode */
 #endif

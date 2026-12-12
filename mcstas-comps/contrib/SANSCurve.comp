@@ -49,6 +49,7 @@ string FileWithCurve = "Curve.dat")
 
 SHARE
 %{
+  %include "read_table-lib"
   // Function used to determine the number of datapoints in the input file
   int
   CountLines (FILE* File) {
@@ -71,7 +72,7 @@ SHARE
 
   // Function used to extract the scattering profile from a given curve
   int
-  LoadCurve (char Filename[], double** Q, double** I) {
+  LoadCurve (char Filename[], double** Q, double** Iq_curve) {
     // Declarations
     FILE* File;
 
@@ -84,9 +85,9 @@ SHARE
     double* qArray;
 
     // Reading file
-    if ((File = fopen (Filename, "r")) == 0) {
-      printf ("Cannot open file: %s...\n", Filename);
-      exit (0);
+    if ((File = Open_File (Filename, "r", NULL)) == 0) {
+      fprintf (stderr, "Cannot open file: %s...\n", Filename);
+      exit (-1);
     }
 
     NumberOfDatapoints = CountLines (File);
@@ -102,19 +103,20 @@ SHARE
       }
     }
 
-    *I = IntensityArray;
+    fclose (File);
+
+    *Iq_curve = IntensityArray;
     *Q = qArray;
 
-    return NumberOfDatapoints;
+    return i; /* number of parsed (q, I) rows, not raw lines */
   }
 %}
 
 DECLARE
 %{
   double Absorption;
-  double q;
   double* Q;
-  double* I;
+  double* Iq_curve;
   double ForwardScattering;
   double Prefactor;
   int NumberOfDatapoints;
@@ -127,8 +129,8 @@ INITIALIZE
   NumberDensity = Concentration * 6.02214129e19;
 
   // Initializing curve from file
-  NumberOfDatapoints = LoadCurve (FileWithCurve, &Q, &I);
-  ForwardScattering = I[0];
+  NumberOfDatapoints = LoadCurve (FileWithCurve, &Q, &Iq_curve);
+  ForwardScattering = Iq_curve[0];
 
   if (!xwidth || !yheight || !zdepth) {
     printf ("%s: Sample has no volume, check parameters!\n", NAME_CURRENT_COMP);
@@ -141,6 +143,7 @@ INITIALIZE
 TRACE
 %{
   // Declarations
+  double q;
   double t0;
   double t1;
   double l_full;
@@ -216,8 +219,8 @@ TRACE
     // Do a linear interpolation
     l1 = v * t1;
 
-    Slope = (I[i] - I[i - 1]) / (Q[i] - Q[i - 1]);
-    Offset = I[i] - Slope * Q[i];
+    Slope = (Iq_curve[i] - Iq_curve[i - 1]) / (Q[i] - Q[i - 1]);
+    Offset = Iq_curve[i] - Slope * Q[i];
 
     Intensity = (Slope * q + Offset) / ForwardScattering;
 

@@ -14,7 +14,7 @@
 * An example instrument that uses either Klein-Nishina, Rayleigh, or Compton on a sphere
 * filled with whatever material is indicated by the atom number
 *
-* %Example: E0=12 Detector: emon_sphere_I=1.7661e-10
+* %Test: E0=12 Detector: emon_sphere_I=1.7661e-10
 *
 * %P
 * E0: [keV] incident energy
@@ -27,25 +27,25 @@ DEFINE INSTRUMENT Test_KN_Comp_Rayl_union(E0=12,int PROCESS=0, int atomno=29)
 
 DECLARE
 %{
-    char picked_process[12];
-    char abs_string[12];
+  char picked_process[12];
+  char abs_string[12];
 %}
 
 
 INITIALIZE
 %{
-    switch (PROCESS) {
-        case 0:
-            snprintf(picked_process,12,"kn_proc");
-            break;
-        case 1:
-            snprintf(picked_process,12,"comp_proc");
-            break;
-        case 2:
-            snprintf(picked_process,12,"rayl_proc");
-            break;
-    }
-    abs_string[0]='\0';
+  switch (PROCESS) {
+  case 0:
+    snprintf (picked_process, 12, "kn_proc");
+    break;
+  case 1:
+    snprintf (picked_process, 12, "comp_proc");
+    break;
+  case 2:
+    snprintf (picked_process, 12, "rayl_proc");
+    break;
+  }
+  abs_string[0] = '\0';
 %}
 
 TRACE

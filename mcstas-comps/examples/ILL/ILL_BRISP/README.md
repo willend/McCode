@@ -28,7 +28,7 @@ adjusted to cover different small-angle ranges between 1° and 15°.
 Time-of-Flight technique: for an efficient data collection allowing also for
 accurate neutron measurements as a function of external parameters such as
 temperature, pressure and magnetic field.
-Carefull optimization of monochromator-collimators-Fermi chopper:  leading to
+Careful optimization of monochromator-collimators-Fermi chopper:  leading to
 0.5 meV energy resolution and 0.02 Å-1 Q resolution in a typical
 configuration (20 meV incident energy and 4 m sample-detector distance),
 along with acceptable counting rates (flux at the sample 104 n s-1 cm-2).
@@ -71,7 +71,7 @@ Al or Nb container, inside an Al shield (phi=10 cm).
 
 ## Examples
 
-- **Test: coh="V.lau" Detector: Detector_I=31.55**
+- **Test: coh="V.lau" Detector: Detector_I=33.11**
 
 ## Input parameters
 

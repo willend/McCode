@@ -141,22 +141,6 @@ ncrystal_union_setup_conversion (double *vsq2ekin, double *ekin2vsq)
   *ekin2vsq = 1.0 / *vsq2ekin;
 }
 
-static void
-ncrystal_union_setup_rng (void)
-{
-  /* Make sure NCrystal uses the McStas RNG (ok if more than one component instance does this): */
-#ifndef rand01
-  /* Tell NCrystal to use the rand01 function provided by McStas: */
-  ncrystal_setrandgen (rand01);
-#else
-  /* rand01 is actually a macro, not an actual C-function (most likely defined as */
-  /* _rand01(_particle->randstate) for OPENACC purposes), which we can not       */
-  /* register with NCrystal. As a workaround we tell NCrystal to use its own RNG */
-  /* algorithm, with merely the seed provided by McStas:                         */
-  ncrystal_setbuiltinrandgen_withseed (mcseed);
-#endif
-}
-
 static double
 ncrystal_union_get_numberdensity (ncrystal_info_t info, const char *component_name)
 {
@@ -188,11 +172,12 @@ ncrystal_union_get_numberdensity (ncrystal_info_t info, const char *component_na
 }
 
 int
-NCrystal_physics_my (double *my, double *k_initial, union data_transfer_union data_transfer, struct focus_data_struct *focus_data, _class_particle *_particle)
+NCrystal_physics_my (double *my, _class_particle *_particle, union data_transfer_union data_transfer, struct focus_data_struct *focus_data)
 {
   // Function for calculating my, the inverse penetration depth (for only this
   // scattering process). The input for this function and its order may not be
   // changed, but the names may be updated.
+  double k_initial[3] = { V2K * _particle->vx, V2K * _particle->vy, V2K * _particle->vz };
   double k_mag = sqrt (k_initial[0] * k_initial[0] + k_initial[1] * k_initial[1] + k_initial[2] * k_initial[2]);
   // Normalized direction dir[3].
   double dir[3];
@@ -214,12 +199,13 @@ NCrystal_physics_my (double *my, double *k_initial, union data_transfer_union da
 }
 
 int
-NCrystal_physics_scattering (double *k_final, double *k_initial, double *weight, union data_transfer_union data_transfer,
-                             struct focus_data_struct *focus_data, _class_particle *_particle)
+NCrystal_physics_scattering (_class_particle *_particle, union data_transfer_union data_transfer, struct focus_data_struct *focus_data)
 {
   // Function that provides description of a basic scattering event.
   // Do not change the function signature.
   // Magnitude of given wavevector.
+  double k_initial[3] = { V2K * _particle->vx, V2K * _particle->vy, V2K * _particle->vz };
+  double k_final[3];
   double k_mag = sqrt (k_initial[0] * k_initial[0] + k_initial[1] * k_initial[1] + k_initial[2] * k_initial[2]);
   // Normalized direction dir[3].
   double dir[3], dirout[3];
@@ -231,7 +217,8 @@ NCrystal_physics_scattering (double *k_final, double *k_initial, double *weight,
   double ekin = vsq2ekin * K2V * k_mag * K2V * k_mag;
   double ekin_final = 0.0;
   // Call NCrystal library, dirout and delta_ekin is updated.
-  ncrystal_samplescatter (data_transfer.pointer_to_a_NCrystal_physics_storage_struct->stored_params.scat, ekin, (const double (*)[3]) &dir, &ekin_final, &dirout);
+  ncrystal_samplescatter_rs (_rand01_opague, (void*)_particle->randstate, data_transfer.pointer_to_a_NCrystal_physics_storage_struct->stored_params.scat, ekin,
+                             (const double (*)[3]) &dir, &ekin_final, &dirout);
 
   if (ekin_final <= 0) {
     // not expected to happen much, but an interaction could in principle bring
@@ -245,9 +232,8 @@ NCrystal_physics_scattering (double *k_final, double *k_initial, double *weight,
   k_final[0] = dirout[0] * k_mag;
   k_final[1] = dirout[1] * k_mag;
   k_final[2] = dirout[2] * k_mag;
-  // A pointer to k_final is returned, and the wavevector will be set to k_final
-  // after a scattering event. Return 1 for success; return 0 for failure, and
-  // the ray will be absorbed.
+  // Commit the outgoing wavevector only after a successful event.
+  union_particle_set_wavevector (_particle, k_final);
   return 1;
 }
 

@@ -268,10 +268,12 @@ int to_lower_case(char *in, char **out)
 			int i; 
 			if (out) {
 				*out=(char*)calloc(n+1,sizeof(char));
-				if (*out) {
-				  for(i=0; i<n; i++) (*out)[i]= in[i]>='A'&&in[i]<='Z' ? in[i]|0x60 : in[i]; //convert to lower case
-				  if (i < CHAR_BUF_LENGTH) (*out)[i] = 0; //zero terminate the out string.
+				if (!*out) {
+				  fprintf(stderr, "Error: out of memory (to_lower_case)\n");
+				  exit(-1);
 				}
+				for(i=0; i<n; i++) (*out)[i]= in[i]>='A'&&in[i]<='Z' ? in[i]|0x60 : in[i]; //convert to lower case
+				if (i < CHAR_BUF_LENGTH) (*out)[i] = 0; //zero terminate the out string.
 			}
 			else {
 				for(i=0; i<n; i++) in[i]= in[i]>='A'&&in[i]<='Z' ? in[i]|0x60 : in[i]; //convert to lower case
@@ -304,6 +306,7 @@ FILE *sm_open_file(char *File, const char *Mode, char *Path, int*file_location_o
 
 	char path[PATH_MAX];
 	FILE *hfile = NULL;
+	char *home = getenv("HOME"), *env = getenv(FLAVOR_UPPER);
 	
 	if (!File || !file_location_option) return(NULL);
 	if (File[0]=='\0' || *file_location_option<0) return(NULL);
@@ -356,29 +359,25 @@ FILE *sm_open_file(char *File, const char *Mode, char *Path, int*file_location_o
 		case 3: 
 			++(*file_location_option);
 			// search in HOME or . 
-			strcpy(dir, getenv("HOME") ? getenv("HOME") : ".");
-			snprintf(path, PATH_MAX, "%s%c%s", dir, MC_PATHSEP_C, File);
+			snprintf(path, PATH_MAX, "%s%c%s", home ? home : ".", MC_PATHSEP_C, File);
 			hfile = fopen(path, Mode);
 			if (hfile) break;
 		case 4: 
 			++(*file_location_option);
 			// search in MCSTAS/data 
-			strcpy(dir, getenv(FLAVOR_UPPER) ? getenv(FLAVOR_UPPER) : MCSTAS);
-			snprintf(path, PATH_MAX, "%s%c%s%c%s", dir, MC_PATHSEP_C, "data", MC_PATHSEP_C, File);
+			snprintf(path, PATH_MAX, "%s%c%s%c%s", env ? env : MCSTAS, MC_PATHSEP_C, "data", MC_PATHSEP_C, File);
 			hfile = fopen(path, Mode);
 			if (hfile) break;
 		case 5: 
 			++(*file_location_option);
 			// search in MVCSTAS/contrib 
-			strcpy(dir, getenv(FLAVOR_UPPER) ? getenv(FLAVOR_UPPER) : MCSTAS);
-			snprintf(path, PATH_MAX, "%s%c%s%c%s", dir, MC_PATHSEP_C, "contrib", MC_PATHSEP_C, File);
+			snprintf(path, PATH_MAX, "%s%c%s%c%s", env ? env : MCSTAS, MC_PATHSEP_C, "contrib", MC_PATHSEP_C, File);
 			hfile = fopen(path, Mode);
 			if (hfile) break;
 		case 6: 
 			++(*file_location_option);
 			// search in MVCSTAS/share 
-			strcpy(dir, getenv(FLAVOR_UPPER) ? getenv(FLAVOR_UPPER) : MCSTAS);
-			snprintf(path, PATH_MAX, "%s%c%s%c%s", dir, MC_PATHSEP_C, "share", MC_PATHSEP_C, File);
+			snprintf(path, PATH_MAX, "%s%c%s%c%s", env ? env : MCSTAS, MC_PATHSEP_C, "share", MC_PATHSEP_C, File);
 			hfile = fopen(path, Mode);
 			if (hfile) break;
 		default: 
@@ -474,7 +473,7 @@ void sm_print_state(char*subheader, SimState*state, Supermirror*sm, double ws_ta
 		printf("%s t,p,v:|v|,s3-dot-fa:s:s2 = %6f,(%6f,%6f,%6f),(%6f,%6f,%6f):%6f,(%6f,%6f,%6f)dot(%6f,%6f,%6f):%6f:(%6f,%6f)\n", supermirror_flat_s_prefix,
 				state->t, state->p.x, state->p.y, state->p.z, state->v.x, state->v.y, state->v.z, coords_len(state->v), 
 				state->s.x, state->s.y, state->s.z, ((sm->co).fa).x, ((sm->co).fa).y, ((sm->co).fa).z, 
-				coords_sp((sm->co).fa, state->s), (1+coords_sp((sm->co).fa, state->s))/2, (1-coords_sp((sm->co).fa, state->s))/2);
+				coords_sp((sm->co).fa, state->s), (1.0+coords_sp((sm->co).fa, state->s))/2.0, (1.0-coords_sp((sm->co).fa, state->s))/2.0);
 	supermirror_flat_dec_prefix(&supermirror_flat_i_prefix, supermirror_flat_s_prefix);
 
 	printf("%s intersect parameters\n", supermirror_flat_s_prefix);
@@ -1375,11 +1374,11 @@ void set_event(SimState *state, Supermirror*sm, int event_code)
 int add_neutron_record(double w, double t, Coords p, Coords v, Coords s, SupermirrorProcess*proc) {
 
 	NeutronRecord*nr;
-	int i,j,i_nr;
+	int i,j,i_nr=proc->n_nr;
 	
 	if (proc->n_nr_allocated == proc->n_nr) { 
 		//increase memory if full
-		int j = proc->n_nr_allocated;
+		j = proc->n_nr_allocated;
 		proc->n_nr_allocated += proc->nr_allocation_size;
 		proc->nr = (NeutronRecord*)realloc(proc->nr, proc->n_nr_allocated * sizeof(NeutronRecord));
 		for (i=proc->n_nr_allocated-1; i>=j; i--) {
@@ -1414,7 +1413,7 @@ int add_neutron_record(double w, double t, Coords p, Coords v, Coords s, Supermi
 	nr->nr_s = s;
 
 	++(proc->n_nr);
-
+	return 0;
 }
 
 int empty_neutron_record(SupermirrorProcess*proc) {
@@ -3377,9 +3376,11 @@ int InitialiseStdSupermirrorFlat(
 	}
 	if (lc == 0) {
 		lc = (char*)calloc(14, sizeof(char));
-		if (lc) {
-		  strcpy(lc,"bothnotcoated");
+		if (!lc) {
+		  fprintf(stderr, "Error: out of memory (InitialiseStdSupermirrorFlat)\n");
+		  exit(-1);
 		}
+		strcpy(lc,"bothnotcoated");
 	}
 	if (strcmp(lc,"bothcoated") == 0) {
 		strcpy(top_mirror_spin_plus_material, mirror_spin_plus_material_name); top_mirror_spin_plus_m = mirror_spin_plus_m;

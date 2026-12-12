@@ -278,7 +278,7 @@ class McStas:
 
         # Add "standard CFLAGS" or "no CFLAGS" if not openacc
         if not self.options.openacc:
-            cflags += options.no_cflags and ['-O0'] + " " or mccode_config.compilation['CFLAGS'] + " " # cflags
+            cflags += ('-O0' if options.no_cflags else mccode_config.compilation['CFLAGS']) + " " # cflags
 
         # Look for CFLAGS in the generated C code
         ccode = open(self.cpath, 'rb')
@@ -360,11 +360,11 @@ class McStas:
                 # Everthing else
                 else:
                     if flag.startswith("-std="): # -std
-                        flag.replace("-std=","/std:")
+                        flag = flag.replace("-std=","/std:",1)
                     if flag.startswith("-D"): # -D defines
-                        flag.replace("-D","/D")
+                        flag = flag.replace("-D","/D",1)
                     if flag.startswith("-U"): # -U undefines
-                        flag.replace("-U","/U")
+                        flag = flag.replace("-U","/U",1)
                     otherflags.append(flag)
 
             cflags = lexer.join(otherflags) + " /link " + lexer.join(libflags)
@@ -376,12 +376,17 @@ class McStas:
 
         # Lint or compile?
         if options.c_lint is not None:
-            args = [self.cpath] + lexer.split(mccode_config.compilation['CLINTERFLAGS'])
+            # The build's include paths and defines, so the linter finds the same headers
+            defs = lexer.split(cflags)
+            if os.name == 'nt': # cl.exe style /I /D /U
+                defs = [re.sub(r'^/([IDU])', r'-\1', f) for f in defs]
+            defs = [f for f in defs if f.startswith(('-I', '-D', '-U'))]
+            args = [self.cpath] + lexer.split(mccode_config.compilation['CLINTERFLAGS']) + defs
             try:
                 Process(lexer.quote(mccode_config.compilation['CLINT'])).run(args)
                 LOG.info('End of linting %s', self.cpath)
             except:
-                LOG.error('Linting failed on %s - you may need to install the %s package?', self.cpath, mccode_config.compilation['CLINT'])
+                LOG.error('Linting failed on %s - is %s installed, and are all headers found?', self.cpath, mccode_config.compilation['CLINT'])
             exit()
         else:
             # Final assembly of compiler commandline
@@ -472,14 +477,14 @@ class McStas:
             LOG.debug('Running via MPI: %s', self.binpath)
             binpath = self.options.mpirun
             if self.options.mpi == "auto":
-                LOG.info('Using system default number of mpirun -np processes')
+                LOG.info('Using system default number of MPI processes')
                 if os.name == 'nt':
                     mpi_flags = [''] # msmpi mpiexec.exe does not accept --
-                    mpi_flags = ['-np', str(psutil.cpu_count(logical=False))] # probe number of available (non-logical) CPU's
+                    mpi_flags = ['-n', str(psutil.cpu_count(logical=False))] # probe number of available (non-logical) CPU's
                 else:
                     mpi_flags = ['--'] # ... whereas openmpi mpirun does.
             elif int(self.options.mpi) >= 1:
-                mpi_flags = ['-np', str(self.options.mpi)]
+                mpi_flags = ['-n', str(self.options.mpi)] # -n is accepted by mpirun, mpiexec and srun
             else:
                 mpi_flags = []
             if self.options.machines:

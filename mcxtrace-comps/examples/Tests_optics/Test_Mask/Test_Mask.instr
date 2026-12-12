@@ -16,8 +16,8 @@
 * A non-divergent beam impinges on a masking image, with 2d-detectors up- and downstream
 * of the mask.
 *
-* %Example: Test_Mask.instr invert=0 Detector: psd1_I=0.223645
-* %Example: Test_Mask.instr invert=1 Detector: psd1_I=0.670667
+* %Test: Test_Mask.instr invert=0 Detector: psd1_I=0.223645
+* %Test: Test_Mask.instr invert=1 Detector: psd1_I=0.670667
 *
 * %Parameters
 * invert: [] If nonzero the transparency/opacity sense of the masking image is reversed.
@@ -45,7 +45,7 @@ USERVARS
 INITIALIZE
 %{
   /*write a test mask to a temporary file*/
-  sprintf(filename,"Test_Mask_input_file.mask");
+  sprintf (filename, "Test_Mask_input_file.mask");
 %}
 
 /* Here comes the TRACE section, where the actual      */
@@ -77,7 +77,7 @@ COMPONENT maske = Mask(
 AT(0,0,1e-6) RELATIVE PREVIOUS
 EXTEND
 %{
-  maskpixel=maskval;
+  maskpixel = maskval;
 %}
 
 COMPONENT psd1 = COPY(psd0) (filename="psd1")

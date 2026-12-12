@@ -26,8 +26,8 @@
 * length from the white beam. An interaction with moving atoms in
 * the sample changes the velocities of the scattered neutrons and
 * this is detected by the secondary part of the spectrometer on the
-* basis of the time of flight between the sample and the neutron de-
-* tectors at 2.5 m distance. The secondary spectrometer of NEAT
+* basis of the time of flight between the sample and the neutron 
+* detectors at 2.5 m distance. The secondary spectrometer of NEAT
 * contains an array of 388 3He 60 cm2 area single counter detectors
 * (SD) for the large-angle scattering.
 *
@@ -36,8 +36,8 @@
 * pulse (no frame overlap). The sample is a 2mm thick plate rotated by 45 degrees,
 * which material can be any powder/liquid/amorphous sample.
 *
-* %Example: lambda=6                       Detector: Detector_I=2900
-* %Example: lambda=6 coh=Y2O3.laz inc=NULL Detector: Detector_I=1080
+* %Test: lambda=6                       Detector: Detector_I=2900
+* %Test: lambda=6 coh=Y2O3.laz inc=NULL Detector: Detector_I=1080
 *
 * %Parameters
 * lambda: [AA]   incident wavelength on sample

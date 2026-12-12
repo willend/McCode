@@ -55,14 +55,19 @@ class ComponentParser(object):
             raise Exception('parse: component file is empty.')
         
         # get component info, description and par docs from header section
-        self.info, self.description, header_P_section = self.__parseComponentHeader(text)
-        
+        self.info, self.description, _ = self.__parseComponentHeader(text)
+
         # get component par_name from main section
         self.name = self.__parseComponentName(text)
-        
-        # get component pars from main section and match with par docs from header section
+
+        # get component pars from main section and match with par docs parsed as in mcdoc
         self.pars = self.__parseComponentPars(text)
-        self.__matchDocStringsToPars(self.pars, header_P_section)
+        with open(self.file, encoding='utf-8') as fh:
+            docs = {}
+            for name, unit, doc in parse_header(read_header(fh)).params_docs:
+                docs.setdefault(name, f'[{unit}] {doc}' if unit else doc)  # first entry wins, as in mcdoc
+        for p in self.pars:
+            p.doc_and_unit = docs.get(p.par_name, '')
 
         self.__hasParsed = True
     
@@ -196,61 +201,13 @@ class ComponentParser(object):
                     par_info.par_name = out.group(1)
                     par_info.default_value = out.group(2)
                 else:
-                    # par_name
-                    par_info.par_name = p.strip()
+                    # [type] par_name
+                    *par_type, par_info.par_name = p.split() or ['']
+                    par_info.type = ' '.join(par_type)
             
             result.append(par_info)
         
         return result
-    
-    @staticmethod
-    def __matchDocStringsToPars(pars, header_P_section):
-        # sets docstring values on objects in the "pars" list of McComponentParInfo 
-        parnames = [p.par_name for p in pars]
-        lines = header_P_section.splitlines()
-        lastpar = None
-
-        for line in lines:
-            # Try to match "param: description"
-            out = re.search(r'^(.*)([\[\w\s\]])(.*)$', line)
-            candidate = None
-            description = None
-
-            if out:
-                candidate = out.group(1).rstrip()
-                description = out.group(2).strip()
-            else:
-                # No colon: split on first whitespace only
-                parts = line.split(None, 1)
-                if len(parts) == 2:
-                    candidate, description = parts[0], parts[1].strip()
-                elif len(parts) == 1:
-                    candidate = parts[0]
-                description = ' '
-
-            if candidate and candidate in parnames:
-            # candidate is a known par name
-                j = parnames.index(candidate)
-                pars[j].doc_and_unit += (description + ' ').strip()
-                lastpar = pars[j]
-            elif lastpar and description is not None:
-                # continuation or appended description
-                lastpar.doc_and_unit += ' ' + description.strip()
-            elif lastpar and ComponentParser.__stringIsEmptyLine(line):
-                # empty line, close lastpar appending
-                lastpar = None
-            elif lastpar:
-                # continuation line, append to lastpar
-                lastpar.doc_and_unit += ' ' + line.strip()
-    
-    @staticmethod
-    def __stringIsEmptyLine(s):
-        out = re.match(r'[\s\t\r\n]*', s)
-
-        empty = False
-        if out:
-                empty = out.group() == s
-        return empty
     
     @staticmethod
     def __removeStarsFromLines(text):
@@ -285,25 +242,14 @@ Utility functions for parsing instrument and component files.
 '''
 def read_header(file):
     '''
-    Reads lines of a slash-star commented section, from file-object. 
+    Reads the leading /* ... */ comment block from file-object, up to and
+    including the line that closes it. Lines without a leading * are kept.
     Returns acc. read lines as text.
     '''
-    lines = []
-    while True:
-        try:
-            l = file.readline()
-            lines.append(l)
-        except:
-            break
-        if not re.match(r'[ ]*\*', l):
-            if not re.match(r'[ ]*\/\*', l):
-                break
-        elif re.search(r'[ ]*\*\*\*\*', l):
-            break
-        else:
-            # line is still in header but not prefixed by * - we tolerate...
-            pass
-
+    lines = [file.readline()]
+    if lines[0].lstrip().startswith('/*'):
+        while lines[-1] and '*/' not in lines[-1]:
+            lines.append(file.readline())
     return ''.join(lines)
 
 class InstrCompHeaderInfo:
@@ -450,11 +396,7 @@ def parse_header(text):
     
     # description
     descr = bites[tag_D]
-    if re.match(r'\%Description', descr):
-        descr = descr.replace('%Description', '').strip()
-    elif re.match(r'\%D', descr):
-        descr = descr.replace('%D', '').strip()
-    info.description = descr
+    info.description = re.sub(r'^%D\w*:?', '', descr).strip()  # %D, %Description, %DESCRIPTION
     
     # test / example
     tst = bites[tag_E]
@@ -625,7 +567,9 @@ def parse_params(params_line):
                 lst.append(m2.group(1))
                 substr = m2.group(2)
             else:
-                # the end
+                # the end: keep the last parameter, which has no trailing comma
+                if substr.strip():
+                    lst.append(substr)
                 return lst
     
             # continue recursion
@@ -680,7 +624,7 @@ def parse_define_instr(text):
     Not robust to "junk" in the input string.
     '''
     try:
-        m = re.match(r'DEFINE[ \t]+INSTRUMENT[ \t]+(\w+)\s*\(([\w\,\"\s\n\t\r\.\+:;\-=/]*)\)+', text)
+        m = re.match(r'DEFINE[ \t]+INSTRUMENT[ \t]+(\w+)\s*\(([\w\,\"\s\n\t\r\.\+:;\-=/%]*)\)+', text)
         name = m.group(1)
         params = m.group(2).replace('\n', '').strip()
     except:
@@ -717,7 +661,7 @@ def get_instr_site(instr_file):
         text = '';
         print("WARNING: \n  Attempt to parse instrument header faliled for: \n %s" % instr_file)
     
-    site = '("%INSTRUMENT_SITE:" tag not found)'
+    site = 'No SITE defined'
     
     start = text.find('%INSTRUMENT_SITE:')
     if start > -1:
@@ -1068,3 +1012,47 @@ def make_executable(path):
     mode = os.stat(path).st_mode
     mode |= (mode & 0o444) >> 2    # copy R bits to X
     os.chmod(path, mode)
+
+SHARED_JS = ("d3.v4.min.js", "plotfuncs.js", "three.min.js", "OrbitControls.js", "Lut.js")
+
+def dedupe_shared_js(root):
+    ''' Keep a single copy of the js libraries that mcplot-html / mcdisplay-webgl-classic
+    copy next to every html they write, in root/_lib/, and point the html there with
+    relative src paths. Saves ~400 MB on an instrument suite test run. '''
+    import filecmp, shutil
+    root = os.path.abspath(root)
+    libdir = join(root, "_lib")
+    pat = re.compile(r'src="((?:[^":]*/)?)(%s)"' % "|".join(map(re.escape, SHARED_JS)))
+    for d, dirs, files in os.walk(root):
+        if d == libdir:
+            continue
+        for f in files:
+            if not f.endswith(".html"):
+                continue
+            html = join(d, f)
+            with open(html, encoding="utf-8", errors="surrogateescape") as fh:
+                text = fh.read()
+            def repl(m):
+                src = os.path.normpath(join(d, m.group(1), m.group(2)))
+                lib = join(libdir, m.group(2))
+                if src == lib or not os.path.isfile(src):
+                    return m.group(0)
+                if not os.path.isfile(lib):
+                    os.makedirs(libdir, exist_ok=True)
+                    shutil.copyfile(src, lib)
+                if not filecmp.cmp(src, lib, shallow=False):
+                    return m.group(0)  # another version of the lib, leave it be
+                return 'src="%s"' % os.path.relpath(lib, d).replace(os.sep, "/")
+            new = pat.sub(repl, text)
+            if new != text:
+                with open(html, "w", encoding="utf-8", errors="surrogateescape") as fh:
+                    fh.write(new)
+    # every html using a copy identical to the _lib/ one now points there
+    removed = 0
+    for d, dirs, files in os.walk(root):
+        for f in set(files).intersection(SHARED_JS):
+            lib = join(libdir, f)
+            if d != libdir and os.path.isfile(lib) and filecmp.cmp(join(d, f), lib, shallow=False):
+                os.remove(join(d, f))
+                removed += 1
+    return removed

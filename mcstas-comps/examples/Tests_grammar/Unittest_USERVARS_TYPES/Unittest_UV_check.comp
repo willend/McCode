@@ -50,22 +50,39 @@ EXTEND
 
 DECLARE
 %{
-  double uvc_value; char uvc_name[64];
+  double uvc_value;
+  char uvc_name[64];
+  long off_flag;
+  long off_wsum;
+  long off_uva;
+  long off_rot;
 %}
 
 INITIALIZE
 %{
   uvc_value = UNITTEST_UV_VALUE;
-  sprintf(uvc_name, "uv_b_%li", _comp->_index);
+  sprintf (uvc_name, "uv_b_%li", _comp->_index);
+  off_flag = particle_uservar_offset ("flag", NULL);
+  off_wsum = particle_uservar_offset ("wsum", NULL);
+  off_uva = particle_uservar_offset ("uv_a", NAME_CURRENT_COMP);
+  off_rot = particle_uservar_offset ("rot", NULL);
 %}
 
 TRACE
 %{
   double uvc_back;
   int uvc_fail;
-  if (particle_setvar_void(_particle, uvc_name, &uvc_value)) ABSORB;
-  uvc_back = particle_getvar(_particle, uvc_name, &uvc_fail);
-  if (uvc_fail || uvc_back != uvc_value) ABSORB;
+  if (particle_setvar_void (_particle, uvc_name, &uvc_value))
+    ABSORB;
+  uvc_back = particle_getvar (_particle, uvc_name, &uvc_fail);
+  if (uvc_fail || uvc_back != uvc_value)
+    ABSORB;
+  /* access by offset */
+  PARTICLE_USERVAR (_particle, off_uva, double) = PARTICLE_USERVAR (_particle, off_wsum, double);
+  PARTICLE_USERVAR (_particle, off_rot, Rotation)[1][2] = uvc_value;
+  if (PARTICLE_USERVAR (_particle, off_flag, int) != (x > 0) || PARTICLE_USERVAR (_particle, off_uva, double) != p
+      || PARTICLE_USERVAR (_particle, off_rot, Rotation)[1][2] != uvc_value)
+    ABSORB;
 %}
 
 END

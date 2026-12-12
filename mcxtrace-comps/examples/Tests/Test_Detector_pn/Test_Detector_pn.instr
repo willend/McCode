@@ -1,5 +1,5 @@
 /*******************************************************************************
-* Instrument: <instrument name>
+* Instrument: Test_Detector_pn
 *
 * %Identification
 * Written by: Erik B Knudsen <erkn@fysik.dtu.dk>
@@ -13,13 +13,13 @@
 * %Description
 * A simple unit test instrument for the Detector_pn component. It consists merely of
 * two sets of monitor each with: 
-*  1 regular PSD_monitor and 2 instances of Detector_pn with a scinitillator screen of
+*  1 regular PSD_monitor and 2 instances of Detector_pn with a scintillator screen of
 *  Si and Pb respectively. Obviously, no sane person would use Pb, but it's there for 
 *  illustration purposes.
 * A restore_flag parameter may be passed to Detector_pn which negates the absorption
 * effect for subsequent components.
 *
-* %Example: Test_Detector_pn restore_flag=1 Detector: detap2_I=1.02182e-06
+* %Test: Test_Detector_pn restore_flag=1 Detector: detap2_I=1.02182e-06
 *
 * %Parameters
 * restore_flag: [ ]   Should the monitor/detector instances restore the x-ray to its pre-detector state
@@ -32,8 +32,8 @@ DEFINE INSTRUMENT Test_Detector_pn(restore_flag=0, E0=12.4, DE=0.124)
 
 DECLARE
 %{	
-	char material1[]="Si.txt";
-	char material2[]="Pb.txt";
+  char material1[] = "Si.txt";
+  char material2[] = "Pb.txt";
 %}
 
 INITIALIZE

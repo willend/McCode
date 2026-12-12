@@ -5,7 +5,7 @@
 *         DTU Physics, Kgs. Lyngby, Denmark
 *         Synchrotron SOLEIL, Saint-Aubin, France
 *
-* Component: SasView_sc_paracrystal
+* Component: SasView_sc_paracrystal_aniso
 *
 * %Identification
 * Written by: Jose Robledo
@@ -28,11 +28,14 @@
 *
 * %Parameters
 * INPUT PARAMETERS:
-* dnn: [Ang] ([0.0, inf]) Nearest neighbor distance.
+* dnn: [AA] ([0.0, inf]) Nearest neighbor distance.
 * d_factor: [] ([-inf, inf]) Paracrystal distortion factor.
-* radius: [Ang] ([0.0, inf]) Radius of sphere.
-* sld: [1e-6/Ang^2] ([0.0, inf]) Sphere scattering length density.
-* sld_solvent: [1e-6/Ang^2] ([0.0, inf]) Solvent scattering length density.
+* radius: [AA] ([0.0, inf]) Radius of sphere.
+* sld: [1e-6/AA^2] ([0.0, inf]) Sphere scattering length density.
+* sld_solvent: [1e-6/AA^2] ([0.0, inf]) Solvent scattering length density.
+* theta: [deg] ([-360, 360]) c axis to beam angle.
+* Phi: [deg] ([-360, 360]) rotation about beam.
+* Psi: [deg] ([-360, 360]) rotation about c axis.
 * Optional parameters:
 * model_abs: [ ] Absorption cross section density at 2200 m/s.
 * model_scale: [ ] Global scale factor for scattering kernel. For systems without inter-particle interference, the form factors can be related to the scattering intensity by the particle volume fraction.
@@ -49,16 +52,15 @@
 * focus_aw: [deg], horiz. angular dimension of a rectangular area.
 * focus_ah: [deg], vert. angular dimension of a rectangular area.
 * focus_r: [m] case of circular focusing, focusing radius.
-* pd_radius: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.
-* pd_theta: [] (0,360) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.
-* pd_Phi: [] (0,360) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.
-* pd_Psi: [] (0,360) defined as (dx/x), where x is de mean value and dx the standard devition of the variable
+* pd_radius: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.
+* pd_theta: [] (0,360) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.
+* pd_Phi: [] (0,360) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.
+* pd_Psi: [] (0,360) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable
 *
 * %Link
 * %End
 *******************************************************************************/
 DEFINE COMPONENT SasView_sc_paracrystal_aniso
-
 SETTING PARAMETERS (
         dnn=220.0,
         d_factor=0.06,
@@ -174,7 +176,7 @@ double sphere_form(double q, double radius, double sld, double solvent_sld);
 #pragma acc routine seq
 double sphere_volume(double radius)
 {
-    return M_4PI_3*cube(radius);
+    return M_4PI_3*sas_cube(radius);
 }
     
 #pragma acc routine seq
@@ -182,7 +184,7 @@ double sphere_form(double q, double radius, double sld, double solvent_sld)
 {
     const double fq = sphere_volume(radius) * sas_3j1x_x(q*radius);
     const double contrast = (sld - solvent_sld);
-    return 1.0e-4*square(contrast * fq);
+    return 1.0e-4*sas_square(contrast * fq);
 }
 
 
@@ -528,7 +530,7 @@ constant double Gauss150Wt[152]={
 
 #line 1 "sc_paracrystal"
 static double
-sc_Zq(double qa, double qb, double qc, double dnn, double d_factor)
+sc_Zq_sc_paracrystal(double qa, double qb, double qc, double dnn, double d_factor)
 {
     // Equations from Matsuoka 9-10-11, multiplied by |q|
     const double a1 = qa;
@@ -544,9 +546,9 @@ sc_Zq(double qa, double qb, double qc, double dnn, double d_factor)
     // Rewriting denominator
     //         => exp(a)^2 - 2 cos(d ak) exp(a) + 1)
     //         => (exp(a) - 2 cos(d ak)) * exp(a) + 1
-    const double arg = -0.5*square(dnn*d_factor)*(a1*a1 + a2*a2 + a3*a3);
+    const double arg = -0.5*sas_square(dnn*d_factor)*(a1*a1 + a2*a2 + a3*a3);
     const double exp_arg = exp(arg);
-    const double Zq = -cube(expm1(2.0*arg))
+    const double Zq = -sas_cube(expm1(2.0*arg))
         / ( ((exp_arg - 2.0*cos(dnn*a1))*exp_arg + 1.0)
           * ((exp_arg - 2.0*cos(dnn*a2))*exp_arg + 1.0)
           * ((exp_arg - 2.0*cos(dnn*a3))*exp_arg + 1.0));
@@ -556,7 +558,7 @@ sc_Zq(double qa, double qb, double qc, double dnn, double d_factor)
 
 // occupied volume fraction calculated from lattice symmetry and sphere radius
 static double
-sc_volume_fraction(double radius, double dnn)
+sc_volume_fraction_sc_paracrystal(double radius, double dnn)
 {
     return sphere_volume(radius/dnn);
 }
@@ -595,7 +597,7 @@ Iq_sc_paracrystal(double q, double dnn,
             SINCOS(phi, sin_phi, cos_phi);
             const double qa = qab*cos_phi;
             const double qb = qab*sin_phi;
-            const double form = sc_Zq(qa, qb, qc, dnn, d_factor);
+            const double form = sc_Zq_sc_paracrystal(qa, qb, qc, dnn, d_factor);
             inner_sum += GAUSS_W[j] * form;
         }
         inner_sum *= phi_m;  // sum(f(x)dx) = sum(f(x)) dx
@@ -605,7 +607,7 @@ Iq_sc_paracrystal(double q, double dnn,
     const double Zq = outer_sum/M_PI_2;
     const double Pq = sphere_form(q, radius, sld, solvent_sld);
 
-    return sc_volume_fraction(radius, dnn) * Pq * Zq;
+    return sc_volume_fraction_sc_paracrystal(radius, dnn) * Pq * Zq;
 }
 
 static double
@@ -615,8 +617,8 @@ Iqabc_sc_paracrystal(double qa, double qb, double qc,
 {
     const double q = sqrt(qa*qa + qb*qb + qc*qc);
     const double Pq = sphere_form(q, radius, sld, solvent_sld);
-    const double Zq = sc_Zq(qa, qb, qc, dnn, d_factor);
-    return sc_volume_fraction(radius, dnn) * Pq * Zq;
+    const double Zq = sc_Zq_sc_paracrystal(qa, qb, qc, dnn, d_factor);
+    return sc_volume_fraction_sc_paracrystal(radius, dnn) * Pq * Zq;
 }
 
 #endif // SAS_HAVE_sc_paracrystal
@@ -701,7 +703,7 @@ TRACE
       aim_z = target_z - z;
     }
     if (focus_aw && focus_ah) {
-      randvec_target_rect_angular (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_aw, focus_ah, ROT_A_CURRENT_COMP);
+      randvec_target_rect_angular (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_aw * DEG2RAD, focus_ah * DEG2RAD, ROT_A_CURRENT_COMP);
     } else if (focus_xw && focus_yh) {
       randvec_target_rect (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_xw, focus_yh, ROT_A_CURRENT_COMP);
     } else {
@@ -760,29 +762,11 @@ MCDISPLAY
 %{
 
   if (shape == 0) { /* cylinder */
-    circle ("xz", 0, yheight / 2.0, 0, R);
-    circle ("xz", 0, -yheight / 2.0, 0, R);
-    line (-R, -yheight / 2.0, 0, -R, +yheight / 2.0, 0);
-    line (+R, -yheight / 2.0, 0, +R, +yheight / 2.0, 0);
-    line (0, -yheight / 2.0, -R, 0, +yheight / 2.0, -R);
-    line (0, -yheight / 2.0, +R, 0, +yheight / 2.0, +R);
+    cylinder (0, 0, 0, R, yheight, 0, 0, 1, 0);
   } else if (shape == 1) { /* box */
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
+    box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   } else if (shape == 2) { /* sphere */
-    circle ("xy", 0, 0.0, 0, R);
-    circle ("xz", 0, 0.0, 0, R);
-    circle ("yz", 0, 0.0, 0, R);
+    sphere (0, 0, 0, R);
   }
 %}
 END

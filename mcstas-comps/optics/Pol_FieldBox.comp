@@ -18,7 +18,10 @@
 * Box containing a constant magnetic field
 *
 * %D
-*
+* Box of xwidth x yheight x zdepth, centred on the component origin, with a
+* constant magnetic field (Bx,By,Bz). The neutron spin precesses about the
+* field for the time spent inside the box. Neutrons that miss the box pass
+* unaffected.
 *
 * %P
 * xwidth:  [m] Width of the box containing the field.
@@ -27,7 +30,6 @@
 * Bx:  [T] Magnetic field strength along the x-axis.
 * By:  [T] Magnetic field strength along the y-axis.
 * Bz:  [T] Magnetic field strength along the z-axis.
-* filename: [text] Name of file containing the magnetic field.
 *
 * %E
 *******************************************************************************/

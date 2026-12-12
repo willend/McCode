@@ -27,6 +27,8 @@ The following features are worth highlighting: \textless{}ul\textgreater{} \text
 
 \textbf{Engineering reality} An ad-hoc method for future implementation of "engineering reality" is included, use the "c\_performance/t\_performance" parameters to down-scale performance uniformly across all wavelengths.
 
+\textbf{ESS logo} The ESS logo drawn in MCDISPLAY in place of the target wheel (logo=1) is © ESS. All rights reserved.
+
 \textbf{References:} \textless{}ol\textgreater{} \textless{}li\textgreater{}\htmladdnormallink{Release document "Update to ESS Moderators, latest version"}{http://essbutterfly.mcstas.org/PDFs/Update\_to\_ESS\_moderators\_KHA\_latest.pdf} \textless{}li\textgreater{}\htmladdnormallink{Release document "Description and performance of the new baseline ESS moderators, latest version"}{http://essbutterfly.mcstas.org/PDFs/BFpaper\_LZ\_latest.pdf} \textless{}li\textgreater{}\htmladdnormallink{http://essbutterfly.mcstas.org/}{http://essbutterfly.mcstas.org/} benchmarking website with comparative McStas-MCNP figures \textless{}li\textgreater{}\htmladdnormallink{html-based, interactive 3D model of moderators and monolith, as seen from beamline N4}{http://essbutterfly.mcstas.org/visualisation}. \textless{}li\textgreater{}\htmladdnormallink{Source code}{https://github.com/mccode-dev/McCode/blob/master/mcstas-comps/sources/ESS\_butterfly.comp} for \texttt{ESS\_butterfly.comp} at GitHub. \textless{}/ol\textgreater{}
 
 \subsection*{Input parameters}
@@ -45,8 +47,8 @@ target\_index & 1 & Relative index of component to focus at, e.g. next is +1 thi
 dist & m & Distance from origin to focusing rectangle; at (0,0,dist) - alternatively use target\_index & 0 \\
 focus\_xw & m & Width of focusing rectangle & 0 \\
 focus\_yh & m & Height of focusing rectangle & 0 \\
-c\_performance & 1 & Cold brilliance scalar performance multiplicator c\_performance \textgreater{} 0 & 1 \\
-t\_performance & 1 & Thermal brilliance scalar performance multiplicator t\_performance \textgreater{} 0 & 1 \\
+c\_performance & 1 & Cold brilliance scalar performance multiplier c\_performance \textgreater{} 0 & 1 \\
+t\_performance & 1 & Thermal brilliance scalar performance multiplier t\_performance \textgreater{} 0 & 1 \\
 \textbf{Lmin} & \AA{} & Minimum wavelength simulated &  \\
 \textbf{Lmax} & \AA{} & Maximum wavelength simulated &  \\
 tmax\_multiplier & 1 & Defined maximum emission time at moderator, tmax= tmax\_multiplier * ESS\_PULSE\_DURATION. & 3 \\
@@ -55,6 +57,7 @@ acc\_power & MW & Accelerator power in MW & 5 \\
 tfocus\_dist & m & Position of time focusing window along z axis & 0 \\
 tfocus\_time & s & Time position of time focusing window & 0 \\
 tfocus\_width & s & Time width of time focusing window & 0 \\
+logo & 1 & If 1, MCDISPLAY shows the ESS emblem in place of the target wheel; 0 suppresses it & 1 \\
 \bottomrule
 \end{longtable}
 

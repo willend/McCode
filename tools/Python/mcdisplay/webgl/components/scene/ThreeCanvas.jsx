@@ -21,6 +21,7 @@ import {
   addRays,
   setRaysVisible,
   setRaysInvisible,
+  RAY,
 } from "../../Contexts/addRays";
 import { useAppContext } from "../../Contexts/AppContext";
 import * as THREE from "three";
@@ -29,6 +30,8 @@ import TwoDView from "./two-d-view/TwoDView";
 import InfoView from "./info-view/InfoView";
 import { usePlotRangeContext } from "../../Contexts/PlotRangeContext";
 import { useSceneContext } from "../../Contexts/SceneContext";
+
+const TURN_MS = 500; // double-click: time to turn to a component
 
 const ThreeCanvas = () => {
   const { showXY, showXZ, showYZ, gridSize, gridDivisions, showAxes } =
@@ -81,6 +84,7 @@ const ThreeCanvas = () => {
   const sideView = views[3];
 
   const playRef = useRef(play);
+  const turn = useRef(null); // the current turn to a double-clicked component
 
   let cameraZoom = {
     Top: 1,
@@ -254,8 +258,49 @@ const ThreeCanvas = () => {
     initializeDirectionalLight(scene);
     initializeAmbientLight(scene);
 
+    // double-click a component in the 3D view: turn the camera to its centre, from where it is
+    primaryViewRef.current.addEventListener("dblclick", (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      const p = new THREE.Vector2(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        -((e.clientY - r.top) / r.height) * 2 + 1
+      );
+      const comps = scene.children.filter(
+        (c) => c.type === "Group" && !c.name.includes(RAY)
+      );
+      const ray = new THREE.Raycaster();
+      ray.params.Line.threshold = 0.01; // default 1 (m) picks nearly anything
+      ray.setFromCamera(p, primaryView.camera);
+      const hit = ray
+        .intersectObjects(comps, true)
+        .find((h) => h.object.visible && h.object.material.visible);
+      if (!hit) return;
+      let comp = hit.object;
+      while (!comps.includes(comp)) comp = comp.parent;
+      // viewing angles from the camera, as in OrbitControls
+      const pos = primaryView.camera.position;
+      const center = new THREE.Box3().setFromObject(comp).getCenter(new THREE.Vector3());
+      const from = new THREE.Spherical().setFromVector3(pos.clone().sub(primaryView.controls.target));
+      const to = new THREE.Spherical().setFromVector3(pos.clone().sub(center));
+      to.theta -= 2 * Math.PI * Math.round((to.theta - from.theta) / (2 * Math.PI)); // the short way round
+      turn.current = { from, to, start: performance.now() };
+    });
+
+    function animateTurn() {
+      if (!turn.current) return;
+      const { from: a, to: b, start } = turn.current;
+      const t = Math.min(1, (performance.now() - start) / TURN_MS);
+      const s = t * t * (3 - 2 * t);
+      const look = new THREE.Vector3().setFromSphericalCoords(
+        a.radius + s * (b.radius - a.radius), a.phi + s * (b.phi - a.phi), a.theta + s * (b.theta - a.theta)
+      );
+      primaryView.controls.target.copy(primaryView.camera.position).sub(look);
+      if (t === 1) turn.current = null;
+    }
+
     function animate() {
       requestAnimationFrame(animate);
+      animateTurn();
       render();
     }
 
@@ -263,6 +308,7 @@ const ThreeCanvas = () => {
   }, []);
 
   useEffect(() => {
+    turn.current = null;
     if (primaryCameraRef.current) {
       primaryCameraRef.current.position.set(camPos.x, camPos.y, camPos.z);
       if (primaryControlsRef.current) {
@@ -274,7 +320,7 @@ const ThreeCanvas = () => {
 
   useEffect(() => {
     clearScene(sceneRef.current);
-    loadComponents(sceneRef.current, instrument.components);
+    loadComponents(sceneRef.current, instrument.components, instrument.monitors);
     const gridsInitialized = gridsRef.current;
     if (instrument.components.length > 0) {
       const bbox = new THREE.Box3().setFromObject(sceneRef.current);
@@ -299,10 +345,14 @@ const ThreeCanvas = () => {
       backView.camera.position.set(0, 0, bboxSize);
       backView.controls.target.set(0, 0, bboxSize / 2);
 
-      const grids = addGrids(sceneRef.current, bboxSize * 2);
+      const grids = addGrids(
+        sceneRef.current,
+        bboxSize * 2,
+        bbox.getCenter(new THREE.Vector3())
+      );
       gridsRef.current = grids;
 
-      const axes = addAxes(sceneRef.current, bboxSize);
+      const axes = addAxes(sceneRef.current);
       axesRef.current = axes;
 
       // Setup zoom sync for each orthographic camera

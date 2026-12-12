@@ -377,6 +377,7 @@ struct interpolator_struct *interpolator_load(char *filename,
     // Give up!
     fprintf(stderr, "interpolator_load: ERROR: Could not open file: '%s'.\n", filename);
     Table_Free(&table);
+    free(interpolator);
     return NULL;
   }
 
@@ -409,6 +410,8 @@ struct interpolator_struct *interpolator_load(char *filename,
     fprintf(stderr, "interpolator_load: ERROR: Invalid space dimensionality "
                     "(0 < dim=%li < %i) from file '%s'.\n",
       interpolator->space_dimensionality, INTERPOLATOR_DIMENSIONS, filename);
+    Table_Free(&table);
+    free(interpolator);
     return NULL;
   }
   
@@ -418,6 +421,8 @@ struct interpolator_struct *interpolator_load(char *filename,
     fprintf(stderr, "interpolator_load: ERROR: Invalid field dimensionality "
                     "(0 < dim=%li < %i) from file '%s'.\n",
       interpolator->field_dimensionality, INTERPOLATOR_DIMENSIONS, filename);
+    Table_Free(&table);
+    free(interpolator);
     return NULL;
   }
   
@@ -477,7 +482,9 @@ struct interpolator_struct *interpolator_load(char *filename,
     if (interpolator->step[dim]<=0 || interpolator->bin[dim]<=1) {
       fprintf(stderr, "interpolator_load: ERROR: Invalid axis %d: step=%g, unique values=%li, from file '%s'.\n",
         dim, interpolator->step[dim], interpolator->bin[dim], filename);
-      strcpy(interpolator->method,"NULL");
+      free(vector);
+      Table_Free(&table);
+      free(interpolator);
       return NULL;
     }
     free(vector);
@@ -552,8 +559,7 @@ struct interpolator_struct *interpolator_load(char *filename,
     if (!vertices) {
       fprintf(stderr, "interpolator_load: ERROR: Not enough memory when allocating field with %li vertices from file '%s'\n",
         interpolator->bin[dim], filename);
-      strcpy(interpolator->method,"NULL");
-      return NULL;
+      exit(-1);
     }
 
     // Convert from table to array layout
@@ -614,6 +620,9 @@ double *interpolator_interpolate(struct interpolator_struct *interpolator,
   #endif
   
   /* k-d tree call ************************************************************/
+  /* CPU only: refused on GPU by interpolator_load, and its recursion would
+     leave the GPU stack size undetermined */
+  #ifndef OPENACC
   if (!strcmp(interpolator->method, "kdtree") && interpolator->kdtree) {
     vertex v;
     int i;
@@ -626,18 +635,13 @@ double *interpolator_interpolate(struct interpolator_struct *interpolator,
     }
     return (w->data);
 
-  } else 
-  
+  } else
+  #endif
+
   /* nearest direct grid element call *****************************************/
   if (!strcmp(interpolator->method, "regular") && interpolator->gridx) {
     int axis;
-    long *indices = malloc((int)interpolator->space_dimensionality*sizeof(double));
-    if (!indices) {
-      #ifndef OPENACC
-      fprintf(stderr,"interpolation-lib: indices malloc() error in interpolator_interpolate\n");
-      exit(-1);
-      #endif
-    }
+    long indices[INTERPOLATOR_DIMENSIONS] = {0};
     for (axis=0; axis < interpolator->space_dimensionality; axis++) {
       indices[axis] = round((space[axis]-interpolator->min[axis])/interpolator->step[axis]);
     }
@@ -650,7 +654,6 @@ double *interpolator_interpolate(struct interpolator_struct *interpolator,
       if (axis==2)
         field[axis] = interpolator->gridz[index];
     }
-    free(indices);
     return field;
   } else {
     #ifndef OPENACC
@@ -659,7 +662,7 @@ double *interpolator_interpolate(struct interpolator_struct *interpolator,
     exit(-1);
     #endif
   }
-  
+  return NULL;
 } // interpolator_interpolate
 
 
@@ -680,7 +683,7 @@ double *interpolator_interpolate3_3(struct interpolator_struct *interpolator,
    || interpolator->field_dimensionality != 3) return 0;
   ret = interpolator_interpolate(interpolator, coord, field);
   *bx = field[0]; *by = field[1]; *bz = field[2];
-  return(ret);
+  return(ret ? bx : NULL); /* non-NULL on success; 'ret' points to local 'field' */
 } /* interpolator_interpolate3_3 */
 
 

@@ -43,7 +43,7 @@
 *     first order only by default (no lambda/2 filter modelled)
 *   - pinhole placed 0.8 m after the guide exit / selection optics
 *
-* %Example: lambda=5.5 dlambda=4.5 mode=0 D=0.03 L_coll=10 Detector: NeXT_flux_sample_I=3e8
+* %Test: lambda=5.5 dlambda=4.5 mode=0 D=0.03 L_coll=10 Detector: NeXT_flux_sample_I=3e8
 *
 * %Parameters
 * lambda:          [AA]  Centre of the simulated source wavelength band
@@ -69,7 +69,7 @@
 * sel_alpha:       [deg] Velocity selector twist angle (sets dl/l; assumed value)
 * dcm_mosaic:      [arcmin] DCM crystal mosaic (sets dl/l; assumed value)
 * direct_focus:    [1]   1: source illuminates the H52 entrance directly (efficient),
-*                        0: full H5 window as in ILL_H5_new (includes H5 wall reflections)
+*                        - 0: full H5 window as in ILL_H5_new (includes H5 wall reflections)
 *
 * %Link
 * https://www.ill.eu/en/for-ill-users/instruments/instruments-list/next/

@@ -17,7 +17,7 @@
 * %Description
 * This component is a time sensitive monitor which calculates the cross
 * correlation between the pseudo random sequence of a statistical chopper
-* and the signal received. It mainly uses fonctions of component Monitor_nD.
+* and the signal received. It mainly uses functions of component Monitor_nD.
 * It is possible to use the various options of the Monitor_nD but the user MUST NOT
 * specify "time" in the options. Auto detection of the time limits is possible if the
 * user chooses tmin=>tmax.
@@ -105,7 +105,7 @@ SAVE
   if (f < 1)
     f = 1;
 
-  if (detector.intensity && m >= 1 && f >= 1 && nslit > 1 && detector.m > 1 && c < 1 && nu > 0 && Sequence) {
+  if (detector.intensity && m >= 1 && f >= 1 && nslit > 1 && detector.m / f > 1 && c < 1 && nu > 0 && Sequence) { /* >= 2 correlation bins */
 
     double S_sum = 0;
     int i, j, k; /* indices for loops */

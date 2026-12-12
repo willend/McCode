@@ -5,7 +5,7 @@
 *         Risoe National Laboratory, Roskilde, Denmark
 *         Institut Laue Langevin, Grenoble, France
 *
-* Component: my_component
+* Component: Foil_flipper_magnet
 *
 * %IDENTIFICATION
 * Written by: Erik B Knudsen
@@ -21,12 +21,12 @@
 * This component models a magnet with a constant magnetic field and a slanted 
 * magnetized foil inside acting as a spin-flipper. This arrangement may be used to
 * target the geometry of a Spin-Echo SANS instrument (Rekveldt, NIMB, 1997 || Rekveldt, Rev Sci Instr. 2005).
-* In its most basic form a SE-SANS instrument nrelies  on inclined field regions of
+* In its most basic form a SE-SANS instrument relies  on inclined field regions of
 * constant magnetic field, which can be difficult to realize. Instead it is possible to emulate
 * such regions using a magnetized foil.
 *
-* In this component th emagntzied foil is modelled as a canted (by the angle phi) mathematical plane inside a region
-* of constant magnetic field of dimensions (xwidth,yheight,zdepth). Furthermore, exponetially decaying stray fields from
+* In this component the magnetized foil is modelled as a canted (by the angle phi) mathematical plane inside a region
+* of constant magnetic field of dimensions (xwidth,yheight,zdepth). Furthermore, exponentially decaying stray fields from
 * the constant field region may be specified by giving parameters (Bxwidth,Byheight,Bzdepth) > (xwidth,yheight,zdepth).
 *
 *
@@ -34,14 +34,14 @@
 * xwidth: [m]    width of the magnet 
 * yheight: [m]   height of the magnet 
 * zdepth: [m]    thickness of the magnet 
-* Bxwidth: [m]   width of the B-field of thev component 
+* Bxwidth: [m]   width of the B-field of the component 
 * Byheight: [m]  height of the B-field of the component 
 * Bzdepth: [m]   thickness of the B-field of the component 
 * phi: [rd]      angle (from the xz-plane) of the foil-spinflipper inside the magnet 
 * foilthick: [um] Thickness of the magnetized foil
-* Bx: [T]        Parameter used for x composant of field.
-* By: [T]        Parameter used for y composant of field.
-* Bz: [T]        Parameter used for z composant of field.
+* Bx: [T]        Parameter used for x component of field.
+* By: [T]        Parameter used for y component of field.
+* Bz: [T]        Parameter used for z component of field.
 * stray_field: [ ] Toggle for modelling of stray fields.
 * verbose: [ ]   Toggle verbose mode
 * foil_in: [ ]   Toggle for optional foil in the flipper.
@@ -119,21 +119,6 @@ SHARE
     *sy = -*sy + 2 * s * uy;
     *sz = -*sz + 2 * s * uz;
   }
-
-  int
-  exp_dec_magnetic_field (double x, double y, double z, double t, double* Bx, double* By, double* Bz, void* data) {
-    double* prms = (double*)data;
-    double b;
-    /*parameters are in the order, Bx0,By0,Bz0,z0, where z0 is the point from which B is decaying*/
-    if (z < prms[3]) {
-      b = 1;
-    } else {
-      b = exp (-fabs (z - prms[3]));
-    }
-    *Bx = prms[0] * b;
-    *By = prms[1] * b;
-    *Bz = prms[2] * b;
-  }
 %}
 
 DECLARE
@@ -142,10 +127,12 @@ DECLARE
   void* magnet_prms;
   double foil_n[3];
   Rotation spin_flip;
-  double inside_magnet[3];
-  double instray_magnet[4];
-  double outstray_magnet[4];
-  int hit_foil;
+  double inside_magnet[8];
+  double instray_magnet[8];
+  double outstray_magnet[8];
+  int instray_id;
+  int inside_id;
+  int outstray_id;
 %}
 
 INITIALIZE
@@ -184,6 +171,10 @@ INITIALIZE
   inside_magnet[1] = By;
   inside_magnet[2] = Bz;
 
+  instray_id = mcmagnet_register (0, ROT_A_CURRENT_COMP, POS_A_CURRENT_COMP, 0, instray_magnet, NULL);
+  inside_id = mcmagnet_register (constant, ROT_A_CURRENT_COMP, POS_A_CURRENT_COMP, 1, inside_magnet, NULL);
+  outstray_id = mcmagnet_register (0, ROT_A_CURRENT_COMP, POS_A_CURRENT_COMP, 0, outstray_magnet, NULL);
+
   /*if the magnetic field dimensions are not given, we assume there are no stray fields.
     I.e. the magnetic field does not extend beyond the magnet gap*/
   /*  if (Bxwidth!=-1 && Byheight!=-1 && Bzdepth!=-1){*/
@@ -208,7 +199,6 @@ TRACE
 %{
   double t1, t2, t3, t4, dt;
   double sp, v;
-  mcmagnet_field_info *old_magnet, *outer_magnet;
   double* dd;
   v = sqrt (vx * vx + vy * vy + vz * vz);
   /*check if we hit component at all*/
@@ -235,7 +225,7 @@ TRACE
     /*neutron is now at the start of our b-field description*/
     /*this would be the place to push the magnetic field description from the magnet stack*/
     /*inject our magnet description into the propagation and remember the old one*/
-    mcmagnet_push (_particle, 0, &(ROT_A_CURRENT_COMP), &(POS_A_CURRENT_COMP), 0, instray_magnet);
+    mcmagnet_push (_particle, instray_id);
   }
   /*do we hit the magnet opening assuming the magnet gap "tunnel" is rectangular*/
   if ((box_intersect (&t3, &t4, x, y, z, vx, vy, vz, xwidth, yheight, zdepth)) == 0) {
@@ -254,7 +244,7 @@ TRACE
     mcmagnet_pop (_particle); // this could be done with a stop bit in the magnet parameters
 
   /*inject another field description for the magnetic field betweeen pole shoes.*/
-  mcmagnet_push (_particle, constant, &(ROT_A_CURRENT_COMP), &(POS_A_CURRENT_COMP), 1, inside_magnet);
+  mcmagnet_push (_particle, inside_id);
 
   /*see if we hit the magnet walls before we exit*/
   if (plane_intersect (&dt, x, y, z, vx, vy, vz, 0, 0, 1, 0, 0, zdepth / 2.0) == 0) {
@@ -274,8 +264,6 @@ TRACE
     if (plane_intersect (&dt, x, y, z, vx, vy, vz, foil_n[0], foil_n[1], foil_n[2], 0, 0, 0) == 0 || dt < 0 || dt > t4) {
       if (verbose)
         fprintf (stderr, "INFO: (%s) Missed the foil flipper plane, (dt=%g).\n", NAME_CURRENT_COMP, dt);
-      dt = dt;
-      hit_foil = 0;
     } else {
       PROP_DT (dt);
       t4 = t4 - dt;
@@ -286,7 +274,6 @@ TRACE
       } else {
         foil_spin_rot (&sx, &sy, &sz, &vx, &vy, &vz, phi, foilthick, By);
       }
-      hit_foil = 1;
     }
   }
   /*propagate to the other end of the magnet gap*/
@@ -296,7 +283,7 @@ TRACE
   mcmagnet_pop (_particle);
 
   if (stray_field)
-    mcmagnet_push (_particle, 0, &(ROT_A_CURRENT_COMP), &(POS_A_CURRENT_COMP), 0, outstray_magnet);
+    mcmagnet_push (_particle, outstray_id);
   if (t2 > 1e-9) {
     /*propagate to the end of the component*/
     PROP_DT (t2);

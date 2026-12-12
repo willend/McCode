@@ -5,7 +5,7 @@
 *         Risoe National Laboratory, Roskilde, Denmark
 *         Institut Laue Langevin, Grenoble, France
 *
-* Instrument: templateSANS
+* Instrument: templateSANS_Mantid
 *
 * %Identification
 * Written by: <a href="mailto:kim.lefmann@risoe.dk">Kim Lefmann</a>
@@ -17,7 +17,7 @@
 * etc. Will be developed further at later time.
 *
 * %Description
-* Very simple test instrument for the Sans_spheres componen
+* Very simple test instrument for the Sans_spheres component
 *
 * Modified to show a proof of concept method for storing a 'Mantid friendly' type of NeXus file.
 *
@@ -26,8 +26,8 @@
 * 2) Generate an IDF using mcdisplay templateSANS_Mantid --format=Mantid -n0
 * 3) mcrun templateSANS_Mantid -n1e6 --format=NeXus
 *
-* %Example: lambda=6 Detector: PSDrad_I=9.6e7
-* %Example: lambda=6 --format=NeXus Detector: PSDrad_I=9.6e7
+* %Test: lambda=6 Detector: PSDrad_I=9.6e7
+* %Test: lambda=6 --format=NeXus Detector: PSDrad_I=9.6e7
 *
 * %Parameters
 * lambda: [AA]          Mean wavelength of neutrons

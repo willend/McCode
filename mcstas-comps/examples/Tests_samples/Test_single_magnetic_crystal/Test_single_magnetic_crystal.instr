@@ -1,7 +1,7 @@
 /*******************************************************************************
 *         McStas instrument definition URL=http://www.mcstas.org
 *
-* Instrument: Test_single_magnegtic_crystal
+* Instrument: Test_single_magnetic_crystal
 *
 * %Identification
 * Written by: Erik B Knudsen (erkn@fysik.dtu.dk)
@@ -18,7 +18,7 @@
 * component. It is a very simple implementation of a Laue camera using 4PI spherical
 * monitors.
 *
-* %Example: Test_single_magnetic_crystal.instr L0=4 Detector: PSD4PImon_I=3.89987e-06
+* %Test: Test_single_magnetic_crystal.instr L0=4 Detector: PSD4PImon_I=1.19609e-05
 *
 * %Parameters
 * L0: [AA]    Centre wavelength to simulate
@@ -119,7 +119,8 @@ COMPONENT Sample = Single_magnetic_crystal(
 AT (0, 0, 0) RELATIVE A3
 EXTEND
 %{ 
-if (!SCATTERED) ABSORB;
+  if (!SCATTERED)
+    ABSORB;
 %}
 
 COMPONENT PSD4PImon = PSD_monitor_4PI(

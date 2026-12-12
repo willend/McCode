@@ -24,7 +24,7 @@
 * perform high intensity, high resolution experiments to study the structure of
 * disordered materials and crystalline powders.
 *
-* %Example: sample="Y2O3.laz" Detector: monzns_I=52.689
+* %Test: sample="Y2O3.laz" Detector: monzns_I=52.689
 *
 * %Parameters:
 * l_min: [AA] Minimum wavelength produced at source
@@ -46,8 +46,8 @@ DECLARE
 %}
 INITIALIZE
 %{
-  emin=81.799/l_max/l_max;
-  emax=81.799/l_min/l_min;
+  emin = 81.799 / l_max / l_max;
+  emax = 81.799 / l_min / l_min;
 %}
 TRACE
 

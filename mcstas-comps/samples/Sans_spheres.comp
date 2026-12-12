@@ -47,10 +47,9 @@
 * target_y: [m]      position of target to focus at
 * target_z: [m] position of target to focus at
 *
-* Variables calculated in the component
+* CALCULATED PARAMETERS:
 *
 * mu_s: Attenuation factor due to scattering [m^-1]
-* mu_a: Attenuation factor due to absorbtion [m^-1]
 *
 * %Link
 * The test/example instrument <a href="../examples/SANS.instr">SANS.instr</a>.
@@ -152,11 +151,6 @@ INITIALIZE
     printf ("Sans_spheres: %s: The target is not defined. Using direct beam (Z-axis).\n", NAME_CURRENT_COMP);
     target_z = 1;
   }
-  if (focus_ah || focus_aw) { // Convert focus from degrees to radians
-    focus_aw *= PI / 180;
-    focus_ah *= PI / 180;
-  }
-
   mu_a_v = sigma_abs * 2200; /* Is not yet divided by v.*/
 
   // Perform integral of dsigdomega over all of omega for use in adjusting the weight of the neutron.
@@ -239,7 +233,7 @@ TRACE
       aim_z = target_z - z;
     }
     if (focus_aw && focus_ah) {
-      randvec_target_rect_angular (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_aw, focus_ah, ROT_A_CURRENT_COMP);
+      randvec_target_rect_angular (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_aw * DEG2RAD, focus_ah * DEG2RAD, ROT_A_CURRENT_COMP);
     } else if (focus_xw && focus_yh) {
       randvec_target_rect (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_xw, focus_yh, ROT_A_CURRENT_COMP);
     } else {
@@ -274,29 +268,11 @@ MCDISPLAY
 %{
 
   if (shape == 0) { /* cylinder */
-    circle ("xz", 0, yheight / 2.0, 0, radius);
-    circle ("xz", 0, -yheight / 2.0, 0, radius);
-    line (-radius, -yheight / 2.0, 0, -radius, +yheight / 2.0, 0);
-    line (+radius, -yheight / 2.0, 0, +radius, +yheight / 2.0, 0);
-    line (0, -yheight / 2.0, -radius, 0, +yheight / 2.0, -radius);
-    line (0, -yheight / 2.0, +radius, 0, +yheight / 2.0, +radius);
+    cylinder (0, 0, 0, radius, yheight, 0, 0, 1, 0);
   } else if (shape == 1) { /* box */
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
+    box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   } else if (shape == 2) { /* sphere */
-    circle ("xy", 0, 0.0, 0, radius);
-    circle ("xz", 0, 0.0, 0, radius);
-    circle ("yz", 0, 0.0, 0, radius);
+    sphere (0, 0, 0, radius);
   }
 %}
 END

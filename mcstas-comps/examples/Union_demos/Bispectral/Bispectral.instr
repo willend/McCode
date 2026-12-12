@@ -12,7 +12,7 @@
 * Example of bispectral extraction on ESS Butterfly moderator using Union components
 *
 * %Description
-* Bispectral switch conisting of Si blades with supermirror coating and Cu walls,
+* Bispectral switch consisting of Si blades with supermirror coating and Cu walls,
 * with different coatings. Materials are simulated using NCrystal.
 *
 * Example: mcrun Bispectral.instr l_min=0.5 l_max=6.0
@@ -22,7 +22,7 @@
 * l_min: [AA]  Shortest simulated wavelength
 * l_max: [AA]  Longest simulated wavelength
 *
-* %Example: l_min=0.5 l_max=6.0 Detector: monitor_L_I=5.10776e+11
+* %Test: l_min=0.5 l_max=6.0 Detector: monitor_L_I=5.10776e+11
 *
 * %Link
 * A reference/HTML link for more information

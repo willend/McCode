@@ -5,7 +5,7 @@
 *         DTU Physics, Kgs. Lyngby, Denmark
 *         Synchrotron SOLEIL, Saint-Aubin, France
 *
-* Component: SasView_core_shell_ellipsoid
+* Component: SasView_core_shell_ellipsoid_aniso
 *
 * %Identification
 * Written by: Jose Robledo
@@ -28,13 +28,15 @@
 *
 * %Parameters
 * INPUT PARAMETERS:
-* radius_equat_core: [Ang] ([0, inf]) Equatorial radius of core.
+* radius_equat_core: [AA] ([0, inf]) Equatorial radius of core.
 * x_core: [None] ([0, inf]) axial ratio of core, X = r_polar/r_equatorial.
-* thick_shell: [Ang] ([0, inf]) thickness of shell at equator.
+* thick_shell: [AA] ([0, inf]) thickness of shell at equator.
 * x_polar_shell: [] ([0, inf]) ratio of thickness of shell at pole to that at equator.
-* sld_core: [1e-6/Ang^2] ([-inf, inf]) Core scattering length density.
-* sld_shell: [1e-6/Ang^2] ([-inf, inf]) Shell scattering length density.
-* sld_solvent: [1e-6/Ang^2] ([-inf, inf]) Solvent scattering length density.
+* sld_core: [1e-6/AA^2] ([-inf, inf]) Core scattering length density.
+* sld_shell: [1e-6/AA^2] ([-inf, inf]) Shell scattering length density.
+* sld_solvent: [1e-6/AA^2] ([-inf, inf]) Solvent scattering length density.
+* theta: [deg] ([-360, 360]) elipsoid axis to beam angle.
+* Phi: [deg] ([-360, 360]) rotation about beam.
 * Optional parameters:
 * model_abs: [ ] Absorption cross section density at 2200 m/s.
 * model_scale: [ ] Global scale factor for scattering kernel. For systems without inter-particle interference, the form factors can be related to the scattering intensity by the particle volume fraction.
@@ -51,16 +53,15 @@
 * focus_aw: [deg], horiz. angular dimension of a rectangular area.
 * focus_ah: [deg], vert. angular dimension of a rectangular area.
 * focus_r: [m] case of circular focusing, focusing radius.
-* pd_radius_equat_core: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.
-* pd_thick_shell: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.
-* pd_theta: [] (0,360) defined as (dx/x), where x is de mean value and dx the standard devition of the variable.
-* pd_Phi: [] (0,360) defined as (dx/x), where x is de mean value and dx the standard devition of the variable
+* pd_radius_equat_core: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.
+* pd_thick_shell: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.
+* pd_theta: [] (0,360) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable.
+* pd_Phi: [] (0,360) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable
 *
 * %Link
 * %End
 *******************************************************************************/
 DEFINE COMPONENT SasView_core_shell_ellipsoid_aniso
-
 SETTING PARAMETERS (
         radius_equat_core=20,
         x_core=3,
@@ -359,17 +360,17 @@ constant double Gauss76Z[76] = {
 //
 //       <OBLATE ELLIPSOID>
 static double
-_cs_ellipsoid_kernel(double qab, double qc,
+_cs_ellipsoid_kernel_core_shell_ellipsoid(double qab, double qc,
     double equat_core, double polar_core,
     double equat_shell, double polar_shell,
     double sld_core_shell, double sld_shell_solvent)
 {
-    const double qr_core = sqrt(square(equat_core*qab) + square(polar_core*qc));
+    const double qr_core = sqrt(sas_square(equat_core*qab) + sas_square(polar_core*qc));
     const double si_core = sas_3j1x_x(qr_core);
     const double volume_core = M_4PI_3*equat_core*equat_core*polar_core;
     const double fq_core = si_core*volume_core*sld_core_shell;
 
-    const double qr_shell = sqrt(square(equat_shell*qab) + square(polar_shell*qc));
+    const double qr_shell = sqrt(sas_square(equat_shell*qab) + sas_square(polar_shell*qc));
     const double si_shell = sas_3j1x_x(qr_shell);
     const double volume_shell = M_4PI_3*equat_shell*equat_shell*polar_shell;
     const double fq_shell = si_shell*volume_shell*sld_shell_solvent;
@@ -464,7 +465,7 @@ Fq_core_shell_ellipsoid(double q,
     for(int i=0;i<GAUSS_N;i++) {
         const double cos_theta = GAUSS_Z[i]*m + b;
         const double sin_theta = sqrt(1.0 - cos_theta*cos_theta);
-        double fq = _cs_ellipsoid_kernel(q*sin_theta, q*cos_theta,
+        double fq = _cs_ellipsoid_kernel_core_shell_ellipsoid(q*sin_theta, q*cos_theta,
             radius_equat_core, polar_core,
             equat_shell, polar_shell,
             sld_core_shell, sld_shell_solvent);
@@ -497,7 +498,7 @@ Iqac_core_shell_ellipsoid(double qab, double qc,
     const double equat_shell = radius_equat_core + thick_shell;
     const double polar_shell = radius_equat_core*x_core + thick_shell*x_polar_shell;
 
-    double fq = _cs_ellipsoid_kernel(qab, qc,
+    double fq = _cs_ellipsoid_kernel_core_shell_ellipsoid(qab, qc,
                   radius_equat_core, polar_core,
                   equat_shell, polar_shell,
                   sld_core_shell, sld_shell_solvent);
@@ -589,7 +590,7 @@ TRACE
       aim_z = target_z - z;
     }
     if (focus_aw && focus_ah) {
-      randvec_target_rect_angular (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_aw, focus_ah, ROT_A_CURRENT_COMP);
+      randvec_target_rect_angular (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_aw * DEG2RAD, focus_ah * DEG2RAD, ROT_A_CURRENT_COMP);
     } else if (focus_xw && focus_yh) {
       randvec_target_rect (&kx, &ky, &kz, &solid_angle, aim_x, aim_y, aim_z, focus_xw, focus_yh, ROT_A_CURRENT_COMP);
     } else {
@@ -647,29 +648,11 @@ MCDISPLAY
 %{
 
   if (shape == 0) { /* cylinder */
-    circle ("xz", 0, yheight / 2.0, 0, R);
-    circle ("xz", 0, -yheight / 2.0, 0, R);
-    line (-R, -yheight / 2.0, 0, -R, +yheight / 2.0, 0);
-    line (+R, -yheight / 2.0, 0, +R, +yheight / 2.0, 0);
-    line (0, -yheight / 2.0, -R, 0, +yheight / 2.0, -R);
-    line (0, -yheight / 2.0, +R, 0, +yheight / 2.0, +R);
+    cylinder (0, 0, 0, R, yheight, 0, 0, 1, 0);
   } else if (shape == 1) { /* box */
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
+    box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   } else if (shape == 2) { /* sphere */
-    circle ("xy", 0, 0.0, 0, R);
-    circle ("xz", 0, 0.0, 0, R);
-    circle ("yz", 0, 0.0, 0, R);
+    sphere (0, 0, 0, R);
   }
 %}
 END

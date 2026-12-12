@@ -19,10 +19,10 @@
 *
 * %Description
 * A single shell is simulated. The top and bottom are curved cylindrically
-* azimuthally. The sagital profile is defined by a parabola, which passes through the radii raidus_m 
+* azimuthally. The sagital profile is defined by a parabola, which passes through the radii radius_m 
 * at z=0, and radius_p at zentry (<0).
 * 
-* To intersect the Wolter I plates we take advatage of the azimuthal symmetry and only consider the radial component
+* To intersect the Wolter I plates we take advantage of the azimuthal symmetry and only consider the radial component
 * of the photon's wavevector.
 *
 * Imperfect mirrors may be modelled using one of 4 models. In all cases the surface normal of the mirror
@@ -70,7 +70,6 @@
 * mirror_reflec: [ ] Data file containing reflectivities of the reflector surface (TOP).
 * bottom_reflec: [ ]  Data file containing reflectivities of the bottom surface (BOTTOM).
 * R_d: [ ] Default reflectivity value to use if no reflectivity file is given. Useful f.i. is one surface is reflecting and the others absorbing.
-* longw:    [ ] If non-zero, waviness is 1D and along the pore axis.
 * wave_model: [ ] Flag to choose waviness model. 1. longitudinal uniform, 2. 2D-uniform, 3. lorentzian sagittal, 4. double gaussian sagittal. See above for details.
 * waviness: [rad] Waviness of the pore reflecting surface. The slope error is assumed to be uniformly distributed in the interval "[-waviness:waviness]".
 * verbose:  [ ]   If !=0 output extra info during simulation.

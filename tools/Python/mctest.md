@@ -7,8 +7,9 @@ Installation testing / benchmarking tools, under `tools/Python/mctest`.
 ## mctest / mxtest
 
 Runs every test embedded in the instrument library, compiling, displaying
-(single-particle), and running each one, then compares the result against the
-target value recorded in the instrument header. A `%Test:` header line (older
+(`mcdisplay-webgl-classic` with 1000 rays, none with `--openacc`), and running each one, then
+compares the result against the target value recorded in the instrument header. The display
+also shows the monitor data of the first test (first scan point for a scan). A `%Test:` header line (older
 name: `%Example:`) defines a single-value test:
 
     %Test: lambda=2.36 Detector: He3H_I=9.84026e-10
@@ -45,6 +46,7 @@ targets, and where that can mislead, is explained in
 | `--seed S`, `-s S` | seed sent to `mcrun` (default: `1000`; `0`/`NULL` randomises) |
 | `--mpi N` | MPI node count sent to `mcrun` |
 | `--no-mpi` | compile and run without MPI (`--no-mpi` sent to `mcrun`) |
+| `-j`, `--jobs N` | compile up to N instruments in parallel, or `auto` for one per processor (default: 1); test runs are always one at a time |
 | `--openacc` | pass `--openacc` to `mcrun` |
 | `--nexus` | compile/run with NeXus output format everywhere |
 | `--lint` | just run the C-linter (no simulation run) |
@@ -55,20 +57,22 @@ targets, and where that can mislead, is explained in
 | `--testdir DIR` | write test results directly into `DIR` (default: cwd) |
 | `--local DIR` | pick up instruments to test from `DIR` instead of the McCode installation |
 | `--limit N` | test only the first `N` instruments |
-| `--skipnontest` | skip compiling instruments that have no `%Test`/`%TestScan` test |
+| `--skipnontest` | skip compiling instruments that have no `%Test`/`%TestScan` test; reported as `SKIPPED - NO %Test` |
 | `--suffix SUFFIX` | append `SUFFIX` to the test directory name |
 | `--uid ID` | unique identifier for the suffix (default: timestamp) |
 | `--compilemax S` | max seconds allowed per compilation (default: 1800; x100 with `--lint`) |
 | `--runmax S` | max seconds allowed per test run (default: 3600) |
 | `--displaymax S` | max seconds allowed per test display run (default: 60) |
+| `--displayncount N` | ncount for the display runs, i.e. rays shown (default: `1e3`; 0 with `--openacc`) |
 | `--nsigma N` | accept a test value (each point of a scan) within N × the combined error bar `sqrt(ERR_test² + ERR_target²)`, when the target line gives `NAME_ERR`; targets without it are assumed to come from the unscaled ncount (`√(1+F)·ERR_test` with `--statfactor F`, `√2·ERR_test` by default) and are also accepted within 20 %. Error bars from fewer than 100 effective events `(I/ERR)²` are not used: the 20 % rule applies |
 | `--statfactor F` | scale the ncount of every test (and per scan point) by F, e.g. `0.01` for quick runs or `100` for reference-quality ones; with `--nsigma`/`--pvalue`, a target without `NAME_ERR` is assumed to come from the unscaled ncount (combined error bar `√(1+F)·ERR_test`) |
 | `--pvalue P` | as `--nsigma`, given as a two-sided Gaussian p-value (e.g. `0.0027` = 3σ, `5.7e-7` = 5σ) |
 | `--noscans` | skip the `%TestScan` tests, only run the `%Test` tests |
 | `--noplots` | do not generate plots (`01_overview.pdf`, `02_plots.html`) of the test output |
+| `--nohtml` | generate only the compact `01_overview.pdf` plots, not the interactive `02_plots.html` (which embed all monitor data) |
 | `--permissive` | exit 0 even if some tests fail |
 | `--strict` | let instruments without `%Test`/`%TestScan` line(s) fail immediately (cannot be combined with `--permissive`) |
-| `--verbose` | print a test/no-test status header before each test |
+| `--verbose` | print a test/no-test status header before each test, and the messages from adding monitor data to the displays |
 
 ## mcviewtest / mxviewtest
 
@@ -79,6 +83,8 @@ Each test, and each scan, is one row. Cells are coloured pass/fail by the same
 rule `mctest` used for that result set (20 %, or the `--nsigma`/`--pvalue` and
 `--statfactor` stored with the results); a scan cell shows how many points
 passed, and hovering it lists every point's value, target and percentage.
+Each column header links (**SUCCESS**/**PERMISSIVE**/**FAILED**) to that run's result table, which
+`mctest` also writes to `summary.txt` in the result folder.
 
 | Option | Description |
 |---|---|

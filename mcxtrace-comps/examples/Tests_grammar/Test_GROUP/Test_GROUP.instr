@@ -12,8 +12,8 @@
 * %Description
 * Unit test for the GROUP logic
 *
-* %Example: SIGNI=1  Detector: psd00_I=7.9e-8
-* %Example: SIGNI=-1 Detector: psd00_I=7.9e-8
+* %Test: SIGNI=1  Detector: psd00_I=7.9e-8
+* %Test: SIGNI=-1 Detector: psd00_I=7.9e-8
 *
 * %Parameters
 * SLITW: [m] Width of the GROUP'ed slits
@@ -32,8 +32,8 @@ DECLARE
 
 INITIALIZE
 %{
-  slit_offset=4e-6;
-  signi=SIGNI;
+  slit_offset = 4e-6;
+  signi = SIGNI;
   #pragma acc update device(slit_offset,signi)
 %}
 
@@ -54,12 +54,12 @@ COMPONENT source = Source_flat(
 AT (0, 0, 0) RELATIVE PREVIOUS
 EXTEND
 %{
-  x=signi*slit_offset;
-  y=0;
-  z=0;
-  double k=sqrt(kx*kx+ky*ky+kz*kz);
-  kx=ky=0;
-  kz=k;
+  x = signi * slit_offset;
+  y = 0;
+  z = 0;
+  double k = sqrt (kx * kx + ky * ky + kz * kz);
+  kx = ky = 0;
+  kz = k;
 %}
 
 COMPONENT s1 = Slit(

@@ -39,13 +39,13 @@
 * use a SPLIT keyword on this component (or prior to it), as well as to disable
 * the multiple scattering handling by setting order=1. This is especially powerful
 * for large reflection lists such as with macromolecular proteins. When an incoming
-* particle is identical to the preceeding, reciprocal space initialisation is 
+* particle is identical to the preceding, reciprocal space initialisation is 
 * skipped, and a Monte Carlo choice is done on available reflections from the last
-* repciprocal space calculation! To assist the user in choosing a "relevant" value
+* reciprocal space calculation! To assist the user in choosing a "relevant" value
 * of the SPLIT, a rolling average of the number of available reflections is
 * calculated and presented in the component output.
 *
-* <b>Mosacitiy modes:</b>
+* <b>Mosaicity modes:</b>
 * The component features three independent ways of parametrising mosaicity:
 *  a) The original algorithm where mosaicity is implemented by extending each 
 *     reflection by a Gaussian "cigar" in reciprocal space, characterised by
@@ -72,19 +72,23 @@
 * to the outer geometry of the crystal. The method is implemented as a transformation
 * on the particle direction vector, and should be used only in cases where
 *  a) The reflection lattice vector is ~ orthogonal to the crystal surface
-*  b) The modelled curvarture is "small" with respect to the crystal surface
+*  b) The modelled curvature is "small" with respect to the crystal surface
 * 
 * <b>Sample shape:</b>
 * Sample shape may be a cylinder, a sphere, a box or any other shape
 *   box/plate:       xwidth x yheight x zdepth
 *   cylinder:        radius x yheight
 *   sphere:          radius (yheight=0)
-*   any shape:       geometry=OFF file
+*   any shape:       geometry=OFF, PLY or STL file
 *
 *   The complex geometry option handles any closed non-convex polyhedra.
 *   It computes the intersection points of the neutron ray with the object
 *   transparently, so that it can be used like a regular sample object.
-*   It supports the PLY, OFF and NOFF file format but not COFF (colored faces).
+*   It supports the OFF (incl. NOFF, COFF), PLY and STL file formats.
+*   A mesh must be a single, closed object: the neutron path through it is
+*   taken from the first entry and exit only, so a second part of the mesh
+*   further along the path (disjoint parts, or a concave shape the path
+*   re-enters) is not seen.
 *   Such files may be generated from XYZ data using:
 *     qhull < coordinates.xyz Qx Qv Tv o > geomview.off
 *   or
@@ -100,7 +104,7 @@
 *       h k l ... F2
 *
 * The first three numbers are the (h,k,l) indices of the reciprocal lattice
-* point, and the 7-th number is the value of the structure factor |F|**2, in
+* point, and the 7-th number is the value of the structure factor <span class="latex">$|F|^2$</span>, in
 * barns. The rest of the numbers are not used; the file is in the format
 * output by the Crystallographica program.
 * The reflection list should be ordered by decreasing d-spacing values.
@@ -138,7 +142,7 @@
 * is defined by the component. Only Bragg diffraction, absorption and
 * incoherent scattering are modelled. For the full NCrystal physics, use the
 * NCrystal_sample component, or the NCrystal_process component with Union.
-* See the Component Manual for more defails.
+* See the Component Manual for more details.
 *
 * Example: Single_crystal(xwidth=0.01, yheight=0.01, zdepth=0.01, mosaic = 5, reflections="YBaCuO.lau")
 *
@@ -172,13 +176,13 @@
 * xwidth: [m]                                             Width of crystal
 * yheight: [m]                                            Height of crystal
 * zdepth: [m]                                             Depth of crystal (no extinction simulated)
-* geometry: [str]                                         Name of an Object File Format (OFF) or PLY file for complex geometry. The OFF/PLY file may be generated from XYZ coordinates using qhull/powercrust
+* geometry: [str]                                         Name of an OFF, PLY or STL file for complex geometry. An OFF file may be generated from XYZ coordinates using qhull/powercrust
 * delta_d_d: [1]                                          Lattice spacing variance, gaussian RMS
 * mosaic: [arc minutes]                                   Crystal mosaic (isotropic), gaussian RMS. Puts the crystal in the isotropic mosaic model state, thus disregarding other mosaicity parameters.
 * mosaic_a: [arc minutes]                                 Horizontal (rotation around lattice vector a) mosaic (anisotropic), gaussian RMS. Put the crystal in the anisotropic crystal vector state. I.e. model mosaicity through rotation around the crystal lattice vectors. Has precedence over in-plane mosaic model.
 * mosaic_b: [arc minutes]                                 Vertical (rotation around lattice vector b) mosaic (anisotropic), gaussian RMS.
 * mosaic_c: [arc minutes]                                 Out-of-plane (Rotation around lattice vector c) mosaic (anisotropic), gaussian RMS
-* mosaic_AB: [arc_minutes, arc_minutes,1, 1, 1, 1, 1, 1]  In Plane mosaic rotation and plane vectors (anisotropic), mosaic_A, mosaic_B, A_h,A_k,A_l, B_h,B_k,B_l. Puts the crystal in the in-plane mosaic state. Vectors A and B define plane in which  the crystal roation is defined, and mosaic_A, mosaic_B, denotes the resp. mosaicities (gaussian RMS) with respect to the two reflections chosen by A and B (Miller indices).
+* mosaic_AB: [arc_minutes, arc_minutes,1, 1, 1, 1, 1, 1]  In Plane mosaic rotation and plane vectors (anisotropic), mosaic_A, mosaic_B, A_h,A_k,A_l, B_h,B_k,B_l. Puts the crystal in the in-plane mosaic state. Vectors A and B define plane in which  the crystal rotation is defined, and mosaic_A, mosaic_B, denotes the resp. mosaicities (gaussian RMS) with respect to the two reflections chosen by A and B (Miller indices).
 *
 * recip_cell: [1]                                         Choice of direct/reciprocal (0/1) unit cell definition
 * ax: [AA or AA^-1]                                       Coordinates of first (direct/recip) unit cell vector 
@@ -309,10 +313,8 @@ SHARE
 %{
   /* used for reading data table from file */
   %include "read_table-lib"
-  %include "interoff-lib"
-  #ifndef OPENACC
-  %include "opencl-lib"
-  #endif
+  %include "mccode-mesh-lib"
+
   /* Declare structures and functions only once in each instrument. */
   #ifndef SINGLE_CRYSTAL_DECL
   #define SINGLE_CRYSTAL_DECL
@@ -721,6 +723,14 @@ SHARE
           info->column_order[3] = atoi (parsing[7]);
         if (parsing[8])
           info->column_order[4] = atoi (parsing[8]);
+        /* a |F| or |F|^2 unit (barn or fm) in the header overrides the 'barns' parameter */
+        for (i = 7; i <= 8; i++)
+          if (parsing[i] && (strstr (parsing[i], "barn") || strstr (parsing[i], "fm"))) {
+            int hdr_barns = strstr (parsing[i], "barn") != NULL;
+            if (hdr_barns != info->flag_barns)
+              MPI_MASTER (printf ("Single_crystal: %s: |F|^2 unit in file header is %s, using barns=%d\n", SC_file, hdr_barns ? "barn" : "fm^2", hdr_barns););
+            info->flag_barns = hdr_barns;
+          }
         if (parsing[9] && info->m_delta_d_d < 0)
           info->m_delta_d_d = atof (parsing[9]);
         if (parsing[10] && !info->m_a)
@@ -1031,7 +1041,7 @@ SHARE
         /*for given reflection in list - compute linear comb of tau_a and tau_b*/
         /*check for not in plane - f.i. check if (tau_a X tau_b).tau_i)==0*/
         struct hkl_data* l = &(list[i]);
-        double det, c1, c2, sig_tau_c;
+        double det, c1 = 0, c2 = 0, sig_tau_c;
         double em_x, em_y, em_z, tmp_x, tmp_y, tmp_z;
         double tau_a[3], tau_b[3];
         /*convert Miller indices to taus*/
@@ -1314,12 +1324,6 @@ SHARE
     *y = newy;
   }
 
-  #ifdef USE_OPENCL
-  struct opencl_context oclContext_SX;
-  cl_mem d_T = NULL, d_tau_count = NULL, d_coh_refl = NULL, d_coh_xsect = NULL; // OpenCL device buffers
-  cl_mem d_L = NULL;
-  #endif
-
   #endif /* !SINGLE_CRYSTAL_DECL */
 %}
 
@@ -1327,7 +1331,7 @@ SHARE
 DECLARE
 %{
   struct hkl_info_struct hkl_info;
-  off_struct offdata;
+  mccode_mesh_struct mesh;
   struct hkl_data* hkl_list;
   #ifndef OPENACC
   struct tau_data tau_list[MCSX_REFL_SLIST_SIZE];
@@ -1397,8 +1401,15 @@ INITIALIZE
     fprintf (stderr, "Error: You are attempting to use an OFF geometry without -DUSE_OFF. You will need to recompile with that define set!\n");
     exit (-1);
     #else
-    if (off_init (geometry, xwidth, yheight, zdepth, 0, &offdata)) {
+    if (mccode_mesh_init_fit (geometry, xwidth, yheight, zdepth, 1, MCCODE_MESH_PROPS_IGNORE, &mesh))
       hkl_info.shape = 3;
+    else {
+      fprintf (stderr, "Single_crystal: %s: can not use the geometry file %s. Aborting.\n", NAME_CURRENT_COMP, geometry);
+      exit (-1);
+    }
+    if (!mccode_mesh_check_closed (&mesh)) {
+      fprintf (stderr, "Single_crystal: %s: the mesh %s is not closed or folds back onto itself (see the error above). Aborting.\n", NAME_CURRENT_COMP, geometry);
+      exit (-1);
     }
     #endif
   } else if (xwidth && yheight && zdepth)
@@ -1505,10 +1516,10 @@ TRACE
 
   #ifdef OPENACC
   #ifdef USE_OFF
-  off_struct thread_offdata = offdata;
+  mccode_mesh_struct thread_mesh = mesh;
   #endif
   #else
-  #define thread_offdata offdata
+  #define thread_mesh mesh
   #endif
 
   /* Intersection neutron trajectory / sample (sample surface) */
@@ -1520,7 +1531,7 @@ TRACE
     intersect = sphere_intersect (&t1, &t2, x, y, z, vx, vy, vz, radius);
   #ifdef USE_OFF
   else if (hkl_info.shape == 3)
-    intersect = off_intersect (&t1, &t2, NULL, NULL, x, y, z, vx, vy, vz, 0, 0, 0, thread_offdata);
+    intersect = mccode_mesh_entry_exit (&thread_mesh, coords_set (x, y, z), coords_set (vx, vy, vz), &t1, &t2, NULL);
   #endif
   if (t2 < 0)
     intersect = 0; /* we passed sample volume already */
@@ -1568,7 +1579,7 @@ TRACE
         intersect = sphere_intersect (&t1, &t2, x, y, z, vx, vy, vz, radius);
       #ifdef USE_OFF
       else if (hkl_info.shape == 3)
-        intersect = off_intersect (&t1, &t2, NULL, NULL, x, y, z, vx, vy, vz, 0, 0, 0, thread_offdata);
+        intersect = mccode_mesh_entry_exit (&thread_mesh, coords_set (x, y, z), coords_set (vx, vy, vz), &t1, &t2, NULL) == 1;
       #endif
       if (!intersect || t2 * v < -1e-9 || t1 * v > 1e-9) {
         /* neutron is leaving the sample */
@@ -1665,16 +1676,7 @@ TRACE
           double tau_max = 2 * ki / (1 - 5 * hkl_info.m_delta_d_d);
 
           /* call hkl_search */
-          #ifdef USE_OPENCL
-          if (oclContext_SX.Kernel != NULL) { // the Kernel could be initialised
-            tau_count = hkl_search_opencl (L, T, hkl_info.count, hkl_info.V0, kix, kiy, kiz, tau_max, &coh_refl, &coh_xsect, oclContext_SX, d_L, d_T, d_tau_count,
-                                           d_coh_refl, d_coh_xsect);
-            if (tau_count != 0)
-              MPI_MASTER (printf ("\nGPU tau_count:%i\n", tau_count););
-          } else
-            #endif
-
-            tau_count = hkl_search (L, T, hkl_info.count, hkl_info.V0, kix, kiy, kiz, tau_max, &coh_refl, &coh_xsect);
+          tau_count = hkl_search (L, T, hkl_info.count, hkl_info.V0, kix, kiy, kiz, tau_max, &coh_refl, &coh_xsect);
 
           /* store ki so that we can check for further SPLIT iterations */
           #ifndef OPENACC
@@ -1917,31 +1919,6 @@ FINALLY
                 "  in the instrument description %s.\n",
                 NAME_CURRENT_COMP, (int)split_optimal, NAME_CURRENT_COMP, instrument_source);
     }
-    #ifdef USE_OPENCL
-    if (oclContext_SX.Kernel) {
-      int iDevice = 0;
-      // clear OpenCL memory
-
-      if (oclContext_SX.GPUContext)
-        clReleaseContext (oclContext_SX.GPUContext);
-      if (oclContext_SX.Kernel)
-        clReleaseKernel (oclContext_SX.Kernel);
-      if (oclContext_SX.CommandQueue[iDevice])
-        clReleaseCommandQueue (oclContext_SX.CommandQueue[iDevice]);
-
-      if (d_L)
-        clReleaseMemObject (d_L);
-      if (d_T)
-        clReleaseMemObject (d_T);
-      if (d_tau_count)
-        clReleaseMemObject (d_tau_count);
-      if (d_coh_refl)
-        clReleaseMemObject (d_coh_refl);
-      if (d_coh_xsect)
-        clReleaseMemObject (d_coh_xsect);
-    }
-    #endif
-
     #ifdef USE_MPI
   }
   #endif
@@ -1950,31 +1927,13 @@ FINALLY
 MCDISPLAY
 %{
   if (hkl_info.shape == 0) { /* cylinder */
-    circle ("xz", 0, yheight / 2.0, 0, radius);
-    circle ("xz", 0, -yheight / 2.0, 0, radius);
-    line (-radius, -yheight / 2.0, 0, -radius, +yheight / 2.0, 0);
-    line (+radius, -yheight / 2.0, 0, +radius, +yheight / 2.0, 0);
-    line (0, -yheight / 2.0, -radius, 0, +yheight / 2.0, -radius);
-    line (0, -yheight / 2.0, +radius, 0, +yheight / 2.0, +radius);
+    cylinder (0, 0, 0, radius, yheight, 0, 0, 1, 0);
   } else if (hkl_info.shape == 1) { /* box */
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
+    box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   } else if (hkl_info.shape == 2) { /* sphere */
-    circle ("xy", 0, 0.0, 0, radius);
-    circle ("xz", 0, 0.0, 0, radius);
-    circle ("yz", 0, 0.0, 0, radius);
+    sphere (0, 0, 0, radius);
   } else if (hkl_info.shape == 3) { /* OFF file */
-    off_display (offdata);
+    mccode_mesh_display (&mesh);
   }
 %}
 END

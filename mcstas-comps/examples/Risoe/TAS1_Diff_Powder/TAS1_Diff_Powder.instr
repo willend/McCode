@@ -26,8 +26,8 @@
 * Here it is used as a diffractometer for an alignment study. The
 * sample is a powder and there is no analyzer.
 *
-* %Example: PHM=-37.077 Detector: sng_I=4.50892e-07
-* %Scan: mcrun TAS1_Diff_Powder.instr TT=32.92,34.32 -N15 -n1e6 Detector: sng_I={
+* %Test: PHM=-37.077 Detector: sng_I=4.50892e-07
+* %TestScan: mcrun TAS1_Diff_Powder.instr TT=32.92,34.32 -N15 -n1e6 Detector: sng_I={
 *   3.44621e-09,1.42523e-08,3.66193e-08,9.83779e-08,1.88888e-07,3.09967e-07,4.32565e-07,5.50027e-07,
 *   5.59591e-07,5.02795e-07,3.84587e-07,2.46907e-07,1.35535e-07,6.38448e-08,2.13895e-08 }
 *
@@ -51,33 +51,41 @@ DEFINE INSTRUMENT TAS1_Diff_Powder(PHM=-37.077,TTM=-74,TT=33.52,TTA=0,C1=30,OMC1
 
 DECLARE
 %{
-/* Mosaicity used on monochromator and analysator */
-double tas1_mono_mosaic = 45; /* Measurements indicate its really 45' */
-/* Q vector for bragg scattering with monochromator and analysator */
-double tas1_mono_q = 2*1.87325; /* Fake 2nd order scattering for 20meV */
-double tas1_mono_r0 = 0.6;
+  /* Mosaicity used on monochromator and analysator */
+  double tas1_mono_mosaic = 45; /* Measurements indicate its really 45' */
+  /* Q vector for bragg scattering with monochromator and analysator */
+  double tas1_mono_q = 2 * 1.87325; /* Fake 2nd order scattering for 20meV */
+  double tas1_mono_r0 = 0.6;
 
-/* Collimators */
-double OMC1_d;
+  /* Collimators */
+  double OMC1_d;
 
-double mpos0, mpos1, mpos2, mpos3, mpos4, mpos5, mpos6, mpos7;
-double mrot0, mrot1, mrot2, mrot3, mrot4, mrot5, mrot6, mrot7;
+  double mpos0, mpos1, mpos2, mpos3, mpos4, mpos5, mpos6, mpos7;
+  double mrot0, mrot1, mrot2, mrot3, mrot4, mrot5, mrot6, mrot7;
 %}
 
 INITIALIZE
 %{
-  double d = 0.0125;    /* 12.5 mm between slab centers. */
-  double phi = 0.5443;    /* Rotation between adjacent slabs. */
-  mpos0 = -3.5*d; mrot0 = -3.5*phi;
-  mpos1 = -2.5*d; mrot1 = -2.5*phi;
-  mpos2 = -1.5*d; mrot2 = -1.5*phi;
-  mpos3 = -0.5*d; mrot3 = -0.5*phi;
-  mpos4 =  0.5*d; mrot4 =  0.5*phi;
-  mpos5 =  1.5*d; mrot5 =  1.5*phi;
-  mpos6 =  2.5*d; mrot6 =  2.5*phi;
-  mpos7 =  3.5*d; mrot7 =  3.5*phi;
+  double d = 0.0125;   /* 12.5 mm between slab centers. */
+  double phi = 0.5443; /* Rotation between adjacent slabs. */
+  mpos0 = -3.5 * d;
+  mrot0 = -3.5 * phi;
+  mpos1 = -2.5 * d;
+  mrot1 = -2.5 * phi;
+  mpos2 = -1.5 * d;
+  mrot2 = -1.5 * phi;
+  mpos3 = -0.5 * d;
+  mrot3 = -0.5 * phi;
+  mpos4 = 0.5 * d;
+  mrot4 = 0.5 * phi;
+  mpos5 = 1.5 * d;
+  mrot5 = 1.5 * phi;
+  mpos6 = 2.5 * d;
+  mrot6 = 2.5 * phi;
+  mpos7 = 3.5 * d;
+  mrot7 = 3.5 * phi;
 
-  OMC1_d = OMC1/60.0;
+  OMC1_d = OMC1 / 60.0;
 %}
 
 TRACE

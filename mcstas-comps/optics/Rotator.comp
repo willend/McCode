@@ -13,13 +13,13 @@
 * Date: June 20th 2013
 * Origin: <a href="http://www.ill.fr">ILL</a>
 *
-* A rotative frame along vertical axis
+* A rotating frame along vertical axis
 *
 * %Description
 * All components positioned after this one are rotating at frequency 'nu' with
 * phase 'phase'. Use the Derotator component to put back the model steady.
 * The rotation is performed w.r.t. the position of the component, along a chosen
-* main axis (use directon=1 for x, direction=2 for y, direction=3 for z).
+* main axis (use direction=1 for x, direction=2 for y, direction=3 for z).
 *
 * Default rotation axis is vertical axis / 'y'.
 *
@@ -54,19 +54,19 @@ USERVARS
 
 DECLARE
 %{
-  char rot_var[20];
+  long rot_off;
 %}
 
 INITIALIZE
 %{
 
   if (direction <= 0 || direction > 3) {
-    fprintf (stderr, "%s: Please indicate direction=1,2 or 3 (x,y or z)\n", NAME_CURRENT_COMP, direction);
+    fprintf (stderr, "%s: Please indicate direction=1,2 or 3 (x,y or z), not %i\n", NAME_CURRENT_COMP, direction);
     exit (-1);
   }
 
   /* Initialize uservar string */
-  sprintf (rot_var, "Rot_%i", _comp->_index);
+  rot_off = particle_uservar_offset ("Rot", NAME_CURRENT_COMP);
 %}
 
 
@@ -99,7 +99,7 @@ TRACE
     /* rotate speed */
     tmp = coords_set (vx, vy, vz);
     coords_get (rot_apply (R, tmp), &vx, &vy, &vz);
-    particle_setvar_void (_particle, rot_var, &(R));
+    rot_copy (PARTICLE_USERVAR (_particle, rot_off, Rotation), R);
   }
 %}
 

@@ -3,6 +3,8 @@
 *  McStas, neutron ray-tracing package
 *  Copyright(C) 2007 Risoe National Laboratory.
 *
+* Component: Union_master_GPU
+*
 * %I
 * Written by: Mads Bertelsen
 * Date: 20.08.15
@@ -13,7 +15,7 @@
 *
 * %D
 * Part of the Union components, a set of components that work together and thus
-*  sperates geometry and physics within McStas.
+*  separates geometry and physics within McStas.
 * The use of this component requires other components to be used.
 *
 * 1) One specifies a number of processes using process components
@@ -31,10 +33,10 @@
 *
 * %P
 * INPUT PARAMETERS:
-*   verbal:                        [0/1] Toogles terminal output describing the defined simulation
-*   list_verbal:                  [0/1] Toogles information of all internal lists in intersection network
+*   verbal:                        [0/1] Toggles terminal output describing the defined simulation
+*   list_verbal:                  [0/1] Toggles information of all internal lists in intersection network
 *   allow_inside_start:     [0/1] Set to 1 if rays are expected to start inside a volume in this master
-*   finally_verbal:             [0/1]Toogles information about cleanup performed in finally section
+*   finally_verbal:             [0/1]Toggles information about cleanup performed in finally section
 *   enable_tagging:          [0/1]  Enable tagging of ray history (geometry, scattering process)
 *   history_limit:               [1]Limit the number of unique histories that are saved
 *   enable_conditionals:  [0/1] Use conditionals with this master
@@ -900,7 +902,7 @@ INITIALIZE
   intersection_time_table->intersection_times = (double**)malloc (intersection_time_table->num_volumes * sizeof (double));
   for (iterator = 0; iterator < intersection_time_table->num_volumes; iterator++) {
     if (strcmp (Volumes[iterator]->geometry.shape, "mesh") == 0) {
-      intersection_time_table->n_elements[iterator] = (int)GMESH_MAX_HITS; // Meshes report up to GMESH_MAX_HITS intersections (geometry-mesh-lib)
+      intersection_time_table->n_elements[iterator] = (int)MCCODE_MESH_MAX_HITS; // Meshes report up to MCCODE_MESH_MAX_HITS intersections (mccode-mesh-lib)
     } else {
       intersection_time_table->n_elements[iterator] = (int)2; // number of intersection for all other geometries
     }
@@ -933,8 +935,7 @@ INITIALIZE
     // Initialize
     for (volume_index = 0; volume_index < number_of_volumes; volume_index++) {
       // if (verbal) printf("Allocating master tagging node for volume number %d \n",volume_index);
-      master_tagging_node_list.elements[volume_index]
-          = initialize_tagging_tree_node (master_tagging_node_list.elements[volume_index], NULL, Volumes[volume_index]);
+      master_tagging_node_list.elements[volume_index] = initialize_tagging_tree_node (NULL, Volumes[volume_index]);
       // if (verbal) printf("Allocated master tagging node for volume number %d \n",volume_index);
     }
   }
@@ -2492,6 +2493,8 @@ FINALLY
       free (Volumes[volume_index]->geometry.mask_intersect_list.elements);
     if (Volumes[volume_index]->geometry.next_volume_list.num_elements > 0)
       free (Volumes[volume_index]->geometry.next_volume_list.elements);
+    if (Volumes[volume_index]->geometry.overlap_list.num_elements > 0)
+      free (Volumes[volume_index]->geometry.overlap_list.elements);
 
     if (finally_verbal)
       printf ("  Freeing physics\n");

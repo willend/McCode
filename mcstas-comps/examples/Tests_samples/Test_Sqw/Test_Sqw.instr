@@ -1,7 +1,7 @@
 /*******************************************************************************
 *         McStas instrument definition URL=http://www.mcstas.org
 *
-* Instrument: Test Isotropic_Sqw output
+* Instrument: Test_Sqw Isotropic_Sqw output
 *
 * %Identification
 * Written by: P. Willendrup
@@ -14,7 +14,7 @@
 * %Description
 * A test instrument for testing Isotropic_Sqw output on a spherical monitor.
 *
-* %Example: lambda=1 Detector: Sph_mon_I=1.21087e+08
+* %Test: lambda=1 Detector: Sph_mon_I=1.21087e+08
 *
 * %Parameters
 * lambda: [AA]  Wavelength emitted from source, 1% wl-interval around.

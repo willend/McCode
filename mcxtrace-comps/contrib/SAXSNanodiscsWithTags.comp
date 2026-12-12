@@ -60,26 +60,26 @@ SETTING PARAMETERS (AxisRatio = 1.4, NumberOfLipids = 130.0, AreaPerLipidHeadgro
     xwidth, yheight, zdepth, SampleToDetectorDistance, DetectorRadius)
 
 
-DEPENDENCY " @GSLFLAGS@ "
-NOACC
 
 /*X-ray Parameters (x, y, z, kx, ky, kz, phi, t, Ex, Ey, Ez, p)*/
 SHARE
 %{
-  #include <gsl/gsl_sf_bessel.h>
+  %include "saxs_J1.h"
 
   /* Functions used for compution the intensity from a given liposome */
+  #pragma acc routine seq
   double
   NDTFormfactorCylinder (double q, double MajorSemiAxis, double MinorSemiAxis, double Height, double Alpha, double Beta) {
     double ProjectedRadius = sqrt (pow (MajorSemiAxis * sin (Beta), 2) + pow (MinorSemiAxis * cos (Beta), 2));
 
-    double Formfactor1 = gsl_sf_bessel_J1 (q * ProjectedRadius * sin (Alpha)) / (q * ProjectedRadius * sin (Alpha));
+    double Formfactor1 = saxs_J1 (q * ProjectedRadius * sin (Alpha)) / (q * ProjectedRadius * sin (Alpha));
     double Formfactor2 = sin (q * Height * cos (Alpha) / 2.0) / (q * Height * cos (Alpha) / 2.0);
 
     return 2 * Formfactor1 * Formfactor2;
   }
 
   // Functions used to compute the characteristics of the histidine tags
+  #pragma acc routine seq
   double
   NDTDebye (double q, double r) {
     // Variables needed in functions
@@ -91,36 +91,47 @@ SHARE
 
     // Computation
     Dummy1 = (q * q) * (r * r);
-    Dummy2 = 2 * ((exp (-Dummy1) + Dummy1 - 1) / (Dummy1 * Dummy1));
+    // Series for small Dummy1, where the closed form cancels
+    if (Dummy1 < 1e-3)
+      Dummy2 = 1 - Dummy1 / 3 + Dummy1 * Dummy1 / 12;
+    else
+      Dummy2 = 2 * ((exp (-Dummy1) + Dummy1 - 1) / (Dummy1 * Dummy1));
 
     ReturnValue = Dummy2;
 
     return ReturnValue;
   }
 
+  #pragma acc routine seq
   double
   NDTXiRodWithoutEndcaps (double q, double r, double l, double Alpha) {
     // Variables needed in function
     double ReturnValue;
 
     // Computation
-    ReturnValue = gsl_sf_bessel_J0 (q * r * sin (Alpha)) * sin (q * l * cos (Alpha) / 2.f) / (q * l * cos (Alpha) / 2.f);
+    ReturnValue = j0 (q * r * sin (Alpha)) * sin (q * l * cos (Alpha) / 2.f) / (q * l * cos (Alpha) / 2.f);
 
     return ReturnValue;
   }
 
+  #pragma acc routine seq
   double
   NDTPsiHammouda (double x) {
     // Variables used in function
     double ReturnValue;
 
     // Computation
-    ReturnValue = (1.0 - exp (-pow (x, 2))) / pow (x, 2);
+    // Series for small x, where the closed form cancels
+    if (x * x < 1e-3)
+      ReturnValue = 1 - x * x / 2 + x * x * x * x / 6;
+    else
+      ReturnValue = (1.0 - exp (-pow (x, 2))) / pow (x, 2);
 
     return ReturnValue;
   }
 
   /* Computation of the intensity from a given nanodisc */
+  #pragma acc routine seq
   double
   NDT_IntensityOfEmptyNanodiscsWithTags (double q, double MajorSemiAxis, double MinorSemiAxis, double ThicknessOfBelt, double HeightOfBelt, double HeightOfLipids,
                                          double HeightOfTails, double HeightOfCH3, double RadiusOfGyrationForHisTag, double VolumeOfOneHisTag,

@@ -48,13 +48,12 @@
 * focus_aw: [deg], horiz. angular dimension of a rectangular area.
 * focus_ah: [deg], vert. angular dimension of a rectangular area.
 * focus_r: [m] case of circular focusing, focusing radius.
-* pd_length_a: [] (0,inf) defined as (dx/x), where x is de mean value and dx the standard devition of the variable
+* pd_length_a: [] (0,inf) defined as (dx/x), where x is the mean value and dx the standard deviation of the variable
 *
 * %Link
 * %End
 *******************************************************************************/
 DEFINE COMPONENT SasView_superball
-
 SETTING PARAMETERS (
         sld=4,
         sld_solvent=1,
@@ -325,7 +324,7 @@ form_volume_superball(double length_a, double exponent_p)
 {
   double g1 = sas_gamma(1.0 / (2.0 * exponent_p));
   double g3 = sas_gamma(3.0 / (2.0 * exponent_p));
-  return cube(length_a) / 12.0 / square(exponent_p) * cube(g1) / g3;
+  return sas_cube(length_a) / 12.0 / sas_square(exponent_p) * sas_cube(g1) / g3;
 }
 
 static double
@@ -355,7 +354,7 @@ radius_effective_superball(int mode, double length_a, double exponent_p)
   }
 }
 
-static double oriented_superball(
+static double oriented_superball_superball(
     double qx,
     double qy,
     double qz,
@@ -395,7 +394,7 @@ static double oriented_superball(
     const double integration_factor = 0.5 * gamma;
 
     // Eq. 21 in [Dresen2021]
-    outer_integral += GAUSS_W[i_x] * integration_factor * inner_integral * co * 2.0 * square(length_a);
+    outer_integral += GAUSS_W[i_x] * integration_factor * inner_integral * co * 2.0 * sas_square(length_a);
 
   }
 // Needed to normalise the oriented form factor, but would be reverted later with s = SLD contrast * volume
@@ -437,18 +436,18 @@ Fq_superball(double q,
     {
 
       const double cos_theta = GAUSS_Z[i_theta]*0.5 + 0.5; // integrate 0, 1
-      const double sin_theta = sqrt( 1.0 - square(cos_theta) );
+      const double sin_theta = sqrt( 1.0 - sas_square(cos_theta) );
 
 
       const double qx = q * cos_phi * sin_theta;
       const double qy = q * sin_phi * sin_theta;
       const double qz = q * cos_theta;
 
-      const double f_oriented = oriented_superball(qx, qy, qz, length_a, exponent_p);
+      const double f_oriented = oriented_superball_superball(qx, qy, qz, length_a, exponent_p);
 
 
       orient_averaged_inner_total_F1 += GAUSS_W[i_theta] * f_oriented;
-      orient_averaged_inner_total_F2 += GAUSS_W[i_theta] * square(f_oriented);
+      orient_averaged_inner_total_F2 += GAUSS_W[i_theta] * sas_square(f_oriented);
 
     }
     orient_averaged_outer_total_F1 += GAUSS_W[i_phi] * orient_averaged_inner_total_F1;
@@ -473,12 +472,12 @@ Iqabc_superball(double qa, double qb, double qc,
       double length_a,
       double exponent_p)
 {
-  const double f_oriented = oriented_superball(qa, qb, qc, length_a, exponent_p);
+  const double f_oriented = oriented_superball_superball(qa, qb, qc, length_a, exponent_p);
 
   const double s = (sld - solvent_sld); 
 
 
-  const double form = square(s * f_oriented);
+  const double form = sas_square(s * f_oriented);
   // Square and convert from [1e-12 A-1] to [cm-1]
   return 1.0e-4 * form;
 }
@@ -532,7 +531,7 @@ INITIALIZE
 
 TRACE
 %{
-  double t0, t1, v, l_full, l, l_1, dt, d_phi, my_s;
+  double t0, t1, vel, l_full, l, l_1, dt, d_phi, my_s;
   double aim_x = 0, aim_y = 0, aim_z = 1, axis_x, axis_y, axis_z;
   double arg, tmp_vx, tmp_vy, tmp_vz, vout_x, vout_y, vout_z;
   double f, solid_angle, vx_i, vy_i, vz_i, q, qx, qy, qz;
@@ -551,11 +550,11 @@ TRACE
       ABSORB;
 
     /* Neutron enters at t=t0. */
-    v = sqrt (vx * vx + vy * vy + vz * vz);
-    l_full = v * (t1 - t0);          /* Length of full path through sample */
+    vel = sqrt (vx * vx + vy * vy + vz * vz);
+    l_full = vel * (t1 - t0);        /* Length of full path through sample */
     dt = rand01 () * (t1 - t0) + t0; /* Time of scattering */
     PROP_DT (dt);                    /* Point of scattering */
-    l = v * (dt - t0);               /* Penetration in sample */
+    l = vel * (dt - t0);             /* Penetration in sample */
 
     vx_i = vx;
     vy_i = vy;
@@ -566,16 +565,16 @@ TRACE
       aim_z = target_z - z;
     }
     if (focus_aw && focus_ah) {
-      randvec_target_rect_angular (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_aw, focus_ah, ROT_A_CURRENT_COMP);
+      randvec_target_rect_angular (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_aw * DEG2RAD, focus_ah * DEG2RAD, ROT_A_CURRENT_COMP);
     } else if (focus_xw && focus_yh) {
       randvec_target_rect (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_xw, focus_yh, ROT_A_CURRENT_COMP);
     } else {
       randvec_target_circle (&vx, &vy, &vz, &solid_angle, aim_x, aim_y, aim_z, focus_r);
     }
     NORM (vx, vy, vz);
-    vx *= v;
-    vy *= v;
-    vz *= v;
+    vx *= vel;
+    vy *= vel;
+    vz *= vel;
     qx = V2K * (vx_i - vx);
     qy = V2K * (vy_i - vy);
     qz = V2K * (vz_i - vz);
@@ -600,8 +599,8 @@ TRACE
     // Scale by 1.0E2 [SasView: 1/cm  ->   McStas: 1/m]
     Iq_out = model_scale * Iq_out / vol * 1.0E2;
 
-    l_1 = v * t1;
-    p *= l_full * solid_angle / (4 * PI) * Iq_out * exp (-my_a_v * (l + l_1) / v);
+    l_1 = vel * t1;
+    p *= l_full * solid_angle / (4 * PI) * Iq_out * exp (-my_a_v * (l + l_1) / vel);
     SCATTER;
   }
 %}
@@ -610,29 +609,11 @@ MCDISPLAY
 %{
 
   if (shape == 0) { /* cylinder */
-    circle ("xz", 0, yheight / 2.0, 0, R);
-    circle ("xz", 0, -yheight / 2.0, 0, R);
-    line (-R, -yheight / 2.0, 0, -R, +yheight / 2.0, 0);
-    line (+R, -yheight / 2.0, 0, +R, +yheight / 2.0, 0);
-    line (0, -yheight / 2.0, -R, 0, +yheight / 2.0, -R);
-    line (0, -yheight / 2.0, +R, 0, +yheight / 2.0, +R);
+    cylinder (0, 0, 0, R, yheight, 0, 0, 1, 0);
   } else if (shape == 1) { /* box */
-    double xmin = -0.5 * xwidth;
-    double xmax = 0.5 * xwidth;
-    double ymin = -0.5 * yheight;
-    double ymax = 0.5 * yheight;
-    double zmin = -0.5 * zdepth;
-    double zmax = 0.5 * zdepth;
-    multiline (5, xmin, ymin, zmin, xmax, ymin, zmin, xmax, ymax, zmin, xmin, ymax, zmin, xmin, ymin, zmin);
-    multiline (5, xmin, ymin, zmax, xmax, ymin, zmax, xmax, ymax, zmax, xmin, ymax, zmax, xmin, ymin, zmax);
-    line (xmin, ymin, zmin, xmin, ymin, zmax);
-    line (xmax, ymin, zmin, xmax, ymin, zmax);
-    line (xmin, ymax, zmin, xmin, ymax, zmax);
-    line (xmax, ymax, zmin, xmax, ymax, zmax);
+    box (0, 0, 0, xwidth, yheight, zdepth, 0, 0, 1, 0);
   } else if (shape == 2) { /* sphere */
-    circle ("xy", 0, 0.0, 0, R);
-    circle ("xz", 0, 0.0, 0, R);
-    circle ("yz", 0, 0.0, 0, R);
+    sphere (0, 0, 0, R);
   }
 %}
 END

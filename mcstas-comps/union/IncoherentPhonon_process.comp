@@ -3,6 +3,8 @@
 *  McStas, neutron ray-tracing package
 *  Copyright(C) 2007 Risoe National Laboratory.
 *
+* Component: IncoherentPhonon_process
+*
 * %I
 * Written by: Victor Laliena
 * Date: 06.11.2018
@@ -72,8 +74,12 @@ SETTING PARAMETERS(double T=394, double density=6.0, double M=50.94,
 SHARE
 %{
   %include "union-lib"
+  %include "read_table-lib"
 
   #ifndef INCOHERENTPHONON
+  /* Define INCOHERENTPHONON_DEBUG_FILES (e.g. -DINCOHERENTPHONON_DEBUG_FILES) to write
+     the debug files xlim.txt, Qlim.txt, interpDoS.txt, quad.txt, tirar.txt,
+     SQ2_mph_comp.txt and dXSdQ2_mph.txt. Off by default. */
   #define INCOHERENTPHONON
   #define maxIter    1000            // Maximum number of iterations for sampling via the rejection method
   #define KS2E       2.0721          // Energy / wave-vector^2 constant
@@ -82,6 +88,26 @@ SHARE
   #define barn2cmsq  1.0e-24         // conversion factor from barn to cm2
   #define nFCmax     10000000        // maximum number of function calls in nunerical integration
   #endif
+
+  FILE*
+  IncoherentPhonon_fopen (const char* name, const char* mode) {
+    FILE* f = fopen (name, mode);
+    if (!f) {
+      fprintf (stderr, "Error: IncoherentPhonon_process: can not open %s (mode %s)\n", name, mode);
+      exit (-1);
+    }
+    return f;
+  }
+
+  // a macro, not a function, so that clang --analyze sees the exit at every call site
+  #define IncoherentPhonon_read_check(nread, expected, name)                                                                              \
+    do {                                                                                                                                 \
+      if ((nread) != (expected)) {                                                                                                       \
+        fprintf (stderr, "Error: IncoherentPhonon_process: can not read %s, the file is incomplete (delete a cached .txt file to recompute it)\n", \
+                 (name));                                                                                                                \
+        exit (-1);                                                                                                                       \
+      }                                                                                                                                  \
+    } while (0)
 
   struct IncoherentPhonon_physics_storage_struct {
     // Variables that needs to be transfered between any of the following places:
@@ -219,18 +245,18 @@ SHARE
   void compute_dXS_dEp_dOmega (struct IncoherentPhonon_physics_storage_struct* data);
 
   // build the final wave vector
-  int build_K_final (double kabs, double ct, double* ki, double* kf);
+  int build_K_final (double kabs, double ct, double* ki, double* kf, _class_particle* _particle);
 
   // sampling direction in phonon expansion (same function in any approximation: approximations only deal with Fp)
-  double sampleDir (double x, double E, int p, struct IncoherentPhonon_physics_storage_struct* data);
+  double sampleDir (double x, double E, int p, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
   double angularIntegral_p_phonon (int p, double alpha, double x);
 
   ///////////////////////////////////////
   // exact terms in phonon expansion ////
   ///////////////////////////////////////
-  double sampleKprime_1ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data);
-  double sampleKprime_2ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data);
-  double sampleKprime_3ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data);
+  double sampleKprime_1ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
+  double sampleKprime_2ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
+  double sampleKprime_3ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
   int compute_dXSdx_max_1ph (int n, double kabs, struct IncoherentPhonon_physics_storage_struct* data, double* xm, double* xsDiffMax);
   int compute_dXSdx_max_2ph (int n, double kabs, struct IncoherentPhonon_physics_storage_struct* data, double* xm, double* xsDiffMax);
   int compute_dXSdx_max_3ph (int n, double kabs, struct IncoherentPhonon_physics_storage_struct* data, double* xm, double* xsDiffMax);
@@ -264,7 +290,7 @@ SHARE
   ///////////////////////////////////////////////////////////
   // multiphonon expansion in gaussian approximation ////////
   ///////////////////////////////////////////////////////////
-  double sampleKprime_pph_gauss (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data);
+  double sampleKprime_pph_gauss (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
   double dXSdx_pph_gauss (int p, double x, double E, struct IncoherentPhonon_physics_storage_struct* data);
   double totXS_pph_gauss (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data);
   void computeTotalXS_pph_gauss (struct IncoherentPhonon_physics_storage_struct* data);
@@ -277,7 +303,7 @@ SHARE
   /////////////////////////////////////////////////////////
   // multiphonon expansion in saddle approximation ////////
   /////////////////////////////////////////////////////////
-  double sampleKprime_pph_sp (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data);
+  double sampleKprime_pph_sp (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
   double dXSdx_pph_sp (int p, double x, double E, struct IncoherentPhonon_physics_storage_struct* data);
   double totXS_pph_sp (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data);
   void computeTotalXS_pph_sp (struct IncoherentPhonon_physics_storage_struct* data);
@@ -295,9 +321,9 @@ SHARE
   /////////////////////////////////////////////////////////
   // multi-phonon resumation saddle-point  ///////////
   ////////////////////////////////////////////////////
-  void sample_Kprime_and_Dir_mph (double kabs, double* x, double* z, struct IncoherentPhonon_physics_storage_struct* data);
-  double sample_u_mph (double umax, struct IncoherentPhonon_physics_storage_struct* data);
-  double sample_Q2_mph (double u, double Erat, struct IncoherentPhonon_physics_storage_struct* data);
+  void sample_Kprime_and_Dir_mph (double kabs, double* x, double* z, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
+  double sample_u_mph (double umax, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
+  double sample_Q2_mph (double u, double Erat, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle);
   double totXS_mph (double kabs, struct IncoherentPhonon_physics_storage_struct* data);
   void compute_dXSdu_mph (struct IncoherentPhonon_physics_storage_struct* data);
   double quad_dXSdu_mph (double u, struct IncoherentPhonon_physics_storage_struct* data);
@@ -368,8 +394,8 @@ SHARE
 
   // Function for calculating my in Incoherent phonon case
   int
-  IncoherentPhonon_physics_my (double* my, double* k_initial, union data_transfer_union data_transfer, struct focus_data_struct* focus_data,
-                               _class_particle* _particle) {
+  IncoherentPhonon_physics_my (double* my, _class_particle* _particle, union data_transfer_union data_transfer, struct focus_data_struct* focus_data) {
+    double k_initial[3] = { V2K * _particle->vx, V2K * _particle->vy, V2K * _particle->vz };
     struct IncoherentPhonon_physics_storage_struct* data = data_transfer.pointer_to_a_IncoherentPhonon_physics_storage_struct;
 
     double kabs = sqrt (k_initial[0] * k_initial[0] + k_initial[1] * k_initial[1] + k_initial[2] * k_initial[2]);
@@ -384,7 +410,7 @@ SHARE
     }
     if (data->nphe_exact > 2) {
       data->xs3phe = interpFunc (kabs, data->nxs, data->kabs, data->xsTot_3ph);
-      data->xsTot += data->xs2phe;
+      data->xsTot += data->xs3phe;
     }
 
     // approximate terms in phonon expansion (none if approx==0)
@@ -415,8 +441,10 @@ SHARE
 
   // Function for incoherent phonon scattering event
   int
-  IncoherentPhonon_physics_scattering (double* k_final, double* k_initial, double* weight, union data_transfer_union data_transfer,
-                                       struct focus_data_struct* focus_data, _class_particle* _particle) {
+  IncoherentPhonon_physics_scattering (_class_particle* _particle, union data_transfer_union data_transfer, struct focus_data_struct* focus_data) {
+    double k_initial[3] = { V2K * _particle->vx, V2K * _particle->vy, V2K * _particle->vz };
+    double k_final[3];
+    double* weight = &_particle->p;
     int p, type;
     double kabs, E, x, ct, rnd, accum, xstot, ki[3];
 
@@ -446,20 +474,20 @@ SHARE
     if (rnd < accum) {
       // Sample energy
       type = 1;
-      x = sampleKprime_1ph (kabs, data);
+      x = sampleKprime_1ph (kabs, data, _particle);
       if (x < 0) {
         fprintf (data->filep, "sampleKprime_1ph returns negative: %f It seems maxIter=%d exceeded. Exiting\n", x, maxIter);
-        exit (1);
+        exit (-1);
       }
       // Sample polar direction
-      ct = sampleDir (x, E, 1, data);
+      ct = sampleDir (x, E, 1, data, _particle);
       if (ct < -1) {
         fprintf (data->filep, "sampleDir 1ph returns < -1: %f It seems maxIter exceeded. Exiting\n", ct);
-        exit (1);
+        exit (-1);
       }
       // x = kprime/k, with normalized kprime
-      build_K_final (x * kabs, ct, ki, k_final);
-      // The particle weight is unchanged.
+      build_K_final (x * kabs, ct, ki, k_final, _particle);
+      union_particle_set_wavevector (_particle, k_final);
       return 1;
     }
 
@@ -469,20 +497,20 @@ SHARE
       if (rnd < accum) {
         // Sample energy
         type = 2;
-        x = sampleKprime_2ph (kabs, data);
+        x = sampleKprime_2ph (kabs, data, _particle);
         if (x < 0) {
           fprintf (data->filep, "sampleKprime_2ph returns negative: %f It seems maxIter=%d exceeded. Exiting\n", x, maxIter);
-          exit (1);
+          exit (-1);
         }
         // Sample polar direction
-        ct = sampleDir (x, E, 2, data);
+        ct = sampleDir (x, E, 2, data, _particle);
         if (ct < -1) {
           fprintf (data->filep, "sampleDir 2ph returns < -1: %f It seems maxIter exceeded. Exiting\n", ct);
-          exit (1);
+          exit (-1);
         }
         // x = kprime/k, with normalized kprime
-        build_K_final (x * kabs, ct, ki, k_final);
-        // The particle weight is unchanged.
+        build_K_final (x * kabs, ct, ki, k_final, _particle);
+        union_particle_set_wavevector (_particle, k_final);
         return 1;
       }
     }
@@ -493,20 +521,20 @@ SHARE
       if (rnd < accum) {
         // Sample energy
         type = 3;
-        x = sampleKprime_3ph (kabs, data);
+        x = sampleKprime_3ph (kabs, data, _particle);
         if (x < 0) {
           fprintf (data->filep, "sampleKprime_3ph returns negative: %f It seems maxIter=%d exceeded. Exiting\n", x, maxIter);
-          exit (1);
+          exit (-1);
         }
         // Sample polar direction
-        ct = sampleDir (x, E, 3, data);
+        ct = sampleDir (x, E, 3, data, _particle);
         if (ct < -1) {
           fprintf (data->filep, "sampleDir 3ph returns < -1: %f It seems maxIter exceeded. Exiting\n", ct);
-          exit (1);
+          exit (-1);
         }
         // x = kprime/k, with normalized kprime
-        build_K_final (x * kabs, ct, ki, k_final);
-        // The particle weight is unchanged.
+        build_K_final (x * kabs, ct, ki, k_final, _particle);
+        union_particle_set_wavevector (_particle, k_final);
         return 1;
       }
     }
@@ -518,20 +546,20 @@ SHARE
         if (rnd < accum) {
           // Sample energy
           type = p;
-          x = sampleKprime_pph_gauss (p, kabs, data);
+          x = sampleKprime_pph_gauss (p, kabs, data, _particle);
           if (x < 0) {
             fprintf (data->filep, "sampleKprime_pph_gauss returns negative: %f It seems maxIter=%d exceeded. Exiting\n", x, maxIter);
-            exit (1);
+            exit (-1);
           }
           // Sample polar direction
-          ct = sampleDir (x, E, p, data);
+          ct = sampleDir (x, E, p, data, _particle);
           if (ct < -1) {
             fprintf (data->filep, "sampleDir p-ph gaussian returns < -1: %f It seems maxIter exceeded. Exiting\n", ct);
-            exit (1);
+            exit (-1);
           }
           // x = kprime/k, with normalized kprime
-          build_K_final (x * kabs, ct, ki, k_final);
-          // The particle weight is unchanged.
+          build_K_final (x * kabs, ct, ki, k_final, _particle);
+          union_particle_set_wavevector (_particle, k_final);
           return 1;
         }
       }
@@ -542,20 +570,20 @@ SHARE
         if (rnd < accum) {
           // Sample energy
           type = p;
-          x = sampleKprime_pph_sp (p, kabs, data);
+          x = sampleKprime_pph_sp (p, kabs, data, _particle);
           if (x < 0) {
             fprintf (data->filep, "sampleKprime_pph_sp returns negative: %f It seems maxIter=%d exceeded. Exiting\n", x, maxIter);
-            exit (1);
+            exit (-1);
           }
           // Sample polar direction
-          ct = sampleDir (x, E, p, data);
+          ct = sampleDir (x, E, p, data, _particle);
           if (ct < -1) {
             fprintf (data->filep, "sampleDir p-ph saddle point returns < -1: %f It seems maxIter exceeded. Exiting\n", ct);
-            exit (1);
+            exit (-1);
           }
           // x = kprime/k, with normalized kprime
-          build_K_final (x * kabs, ct, ki, k_final);
-          // The particle weight is unchanged.
+          build_K_final (x * kabs, ct, ki, k_final, _particle);
+          union_particle_set_wavevector (_particle, k_final);
           return 1;
         }
       }
@@ -567,10 +595,10 @@ SHARE
       if (rnd < accum) {
         type = 0;
         // Sample energy and polar direction
-        sample_Kprime_and_Dir_mph (kabs, &x, &ct, data);
+        sample_Kprime_and_Dir_mph (kabs, &x, &ct, data, _particle);
         // x = kprime/k, with normalized kprime
-        build_K_final (x * kabs, ct, ki, k_final);
-        // The particle weight is unchanged.
+        build_K_final (x * kabs, ct, ki, k_final, _particle);
+        union_particle_set_wavevector (_particle, k_final);
         return 1;
       }
     }
@@ -601,11 +629,11 @@ SHARE
     }
     printf ("Exiting ...\n");
     fflush (stdout);
-    exit (1);
+    exit (-1);
   };
 
   int
-  build_K_final (double kabs, double ct, double* ki, double* kf) {
+  build_K_final (double kabs, double ct, double* ki, double* kf, _class_particle* _particle) {
     double t1[3], t2[3];
     double st = sqrt (1. - ct * ct);
 
@@ -716,13 +744,15 @@ SHARE
     if (filep != NULL) {
       fprintf (data->filep, "computeTotalXS: reading XS 1-ph from file\n");
       fflush (data->filep);
-      fscanf (filep, "%d", &(data->nxs));
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &(data->nxs)), 1, "XS_1ph_exact.txt");
       data->kabs = (double*)malloc ((data->nxs) * sizeof (double));
       data->xsTot_1ph = (double*)malloc ((data->nxs) * sizeof (double));
       data->dXSdx_xmax_1ph = (double*)malloc ((data->nxs) * sizeof (double));
       data->dXSdx_Fmax_1ph = (double*)malloc ((data->nxs) * sizeof (double));
       for (i = 0; i < data->nxs; i++) {
-        fscanf (filep, "%lf %lf %lf %lf", (data->kabs) + i, (data->xsTot_1ph) + i, (data->dXSdx_xmax_1ph) + i, (data->dXSdx_Fmax_1ph) + i);
+        IncoherentPhonon_read_check (
+            fscanf (filep, "%lf %lf %lf %lf", (data->kabs) + i, (data->xsTot_1ph) + i, (data->dXSdx_xmax_1ph) + i, (data->dXSdx_Fmax_1ph) + i), 4,
+            "XS_1ph_exact.txt");
       }
       fclose (filep);
     } else {
@@ -738,7 +768,7 @@ SHARE
         (data->kabs)[i] = (data->kabs)[i - 1] + dkabs;
       }
       // compute and write the results
-      filep = fopen ("XS_1ph_exact.txt", "w");
+      filep = IncoherentPhonon_fopen ("XS_1ph_exact.txt", "w");
       fprintf (filep, "%d\n", data->nxs);
       for (i = 0; i < data->nxs; i++) {
         (data->xsTot_1ph)[i] = totXS_1ph ((data->kabs)[i], data);
@@ -764,7 +794,7 @@ SHARE
     if (filep != NULL) {
       fprintf (data->filep, "computeTotalXS: reading XS 2-ph from file\n");
       fflush (data->filep);
-      fscanf (filep, "%d", &nxs);
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &nxs), 1, "XS_2ph_exact.txt");
       if (nxs != data->nxs) {
         fprintf (data->filep, "XS_2ph_exact.txt: different nxs: %d %d\n", nxs, data->nxs);
         fprintf (data->filep, "Exiting...\n");
@@ -772,13 +802,14 @@ SHARE
         printf ("XS_2ph_exact.txt: different nxs: %d %d\n", nxs, data->nxs);
         printf ("Exiting...\n");
         fflush (stdout);
-        exit (1);
+        exit (-1);
       }
       data->xsTot_2ph = (double*)malloc ((data->nxs) * sizeof (double));
       data->dXSdx_xmax_2ph = (double*)malloc ((data->nxs) * sizeof (double));
       data->dXSdx_Fmax_2ph = (double*)malloc ((data->nxs) * sizeof (double));
       for (i = 0; i < data->nxs; i++) {
-        fscanf (filep, "%lf %lf %lf %lf", &aux, (data->xsTot_2ph) + i, (data->dXSdx_xmax_2ph) + i, (data->dXSdx_Fmax_2ph) + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf %lf %lf", &aux, (data->xsTot_2ph) + i, (data->dXSdx_xmax_2ph) + i, (data->dXSdx_Fmax_2ph) + i), 4,
+                                     "XS_2ph_exact.txt");
       }
       fclose (filep);
     } else {
@@ -788,7 +819,7 @@ SHARE
       fprintf (data->filep, "computeTotalXS: computing XS 2-ph exact\n");
       fflush (data->filep);
       // compute and write the results
-      filep = fopen ("XS_2ph_exact.txt", "w");
+      filep = IncoherentPhonon_fopen ("XS_2ph_exact.txt", "w");
       fprintf (filep, "%d\n", data->nxs);
       for (i = 0; i < data->nxs; i++) {
         (data->xsTot_2ph)[i] = totXS_2ph ((data->kabs)[i], data);
@@ -811,7 +842,7 @@ SHARE
     if (filep != NULL) {
       fprintf (data->filep, "computeTotalXS: reading XS 3-ph from file\n");
       fflush (data->filep);
-      fscanf (filep, "%d", &nxs);
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &nxs), 1, "XS_3ph_exact.txt");
       if (nxs != data->nxs) {
         fprintf (data->filep, "XS_3ph_exact.txt: different nxs: %d %d\n", nxs, data->nxs);
         fprintf (data->filep, "Exiting...\n");
@@ -819,13 +850,14 @@ SHARE
         printf ("XS_3ph_exact.txt: different nxs: %d %d\n", nxs, data->nxs);
         printf ("Exiting...\n");
         fflush (stdout);
-        exit (1);
+        exit (-1);
       }
       data->xsTot_3ph = (double*)malloc ((data->nxs) * sizeof (double));
       data->dXSdx_xmax_3ph = (double*)malloc ((data->nxs) * sizeof (double));
       data->dXSdx_Fmax_3ph = (double*)malloc ((data->nxs) * sizeof (double));
       for (i = 0; i < data->nxs; i++) {
-        fscanf (filep, "%lf %lf %lf %lf", &aux, (data->xsTot_3ph) + i, (data->dXSdx_xmax_3ph) + i, (data->dXSdx_Fmax_3ph) + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf %lf %lf", &aux, (data->xsTot_3ph) + i, (data->dXSdx_xmax_3ph) + i, (data->dXSdx_Fmax_3ph) + i), 4,
+                                     "XS_3ph_exact.txt");
       }
       fclose (filep);
     } else {
@@ -837,7 +869,7 @@ SHARE
       fflush (data->filep);
 
       // compute and write the results
-      filep = fopen ("XS_3ph_exact.txt", "w");
+      filep = IncoherentPhonon_fopen ("XS_3ph_exact.txt", "w");
       fprintf (filep, "%d\n", data->nxs);
       for (i = 0; i < data->nxs; i++) {
         (data->xsTot_3ph)[i] = totXS_3ph ((data->kabs)[i], data);
@@ -874,7 +906,7 @@ SHARE
     if (filep != NULL) {
       fprintf (data->filep, "computeTotalXS_pph_gauss: reading XS p-phonon gaussian from file\n");
       fflush (data->filep);
-      fscanf (filep, "%d %d", &pmax, &nxs);
+      IncoherentPhonon_read_check (fscanf (filep, "%d %d", &pmax, &nxs), 2, "XS_pph_gauss.txt");
       if (nxs != data->nxs) {
         fprintf (data->filep, "XS_pph_gauss.txt: different nxs: %d %d\n", nxs, data->nxs);
         fprintf (data->filep, "Exiting...\n");
@@ -882,7 +914,7 @@ SHARE
         printf ("XS_pph_gauss.txt: different nxs: %d %d\n", nxs, data->nxs);
         printf ("Exiting...\n");
         fflush (stdout);
-        exit (1);
+        exit (-1);
       }
       if (data->nphe_approx <= pmax) {
         pread = data->nphe_approx;
@@ -891,8 +923,9 @@ SHARE
       }
       for (p = 1; p <= pread; p++) {
         for (i = 0; i < data->nxs; i++) {
-          fscanf (filep, "%d %lf %lf %lf %lf", &pr, &aux, (data->xsTot_pph_gauss)[p] + i, (data->dXSdx_xmax_pph_gauss)[p] + i,
-                  (data->dXSdx_Fmax_pph_gauss)[p] + i);
+          IncoherentPhonon_read_check (fscanf (filep, "%d %lf %lf %lf %lf", &pr, &aux, (data->xsTot_pph_gauss)[p] + i, (data->dXSdx_xmax_pph_gauss)[p] + i,
+                                               (data->dXSdx_Fmax_pph_gauss)[p] + i),
+                                       5, "XS_pph_gauss.txt");
         }
       }
       fclose (filep);
@@ -908,7 +941,7 @@ SHARE
       }
     }
     // write the results
-    filep = fopen ("XS_pph_gauss.txt", "w");
+    filep = IncoherentPhonon_fopen ("XS_pph_gauss.txt", "w");
     fprintf (filep, "%d %d\n", data->nphe_approx, data->nxs);
     for (p = 1; p <= data->nphe_approx; p++) {
       for (i = 0; i < data->nxs; i++) {
@@ -942,7 +975,7 @@ SHARE
     if (filep != NULL) {
       fprintf (data->filep, "computeTotalXS_pph_sp: reading XS p-phonon saddle-point from file\n");
       fflush (data->filep);
-      fscanf (filep, "%d %d", &pmax, &nxs);
+      IncoherentPhonon_read_check (fscanf (filep, "%d %d", &pmax, &nxs), 2, "XS_pph_sp.txt");
       if (nxs != data->nxs) {
         fprintf (data->filep, "XS_pph_sp.txt: different nxs: %d %d\n", nxs, data->nxs);
         fprintf (data->filep, "Exiting...\n");
@@ -950,7 +983,7 @@ SHARE
         printf ("XS_pph_sp.txt: different nxs: %d %d\n", nxs, data->nxs);
         printf ("Exiting...\n");
         fflush (stdout);
-        exit (1);
+        exit (-1);
       }
       if (data->nphe_approx <= pmax) {
         pread = data->nphe_approx;
@@ -959,7 +992,9 @@ SHARE
       }
       for (p = 1; p <= pread; p++) {
         for (i = 0; i < data->nxs; i++) {
-          fscanf (filep, "%d %lf %lf %lf %lf", &pr, &aux, (data->xsTot_pph_sp)[p] + i, (data->dXSdx_xmax_pph_sp)[p] + i, (data->dXSdx_Fmax_pph_sp)[p] + i);
+          IncoherentPhonon_read_check (
+              fscanf (filep, "%d %lf %lf %lf %lf", &pr, &aux, (data->xsTot_pph_sp)[p] + i, (data->dXSdx_xmax_pph_sp)[p] + i, (data->dXSdx_Fmax_pph_sp)[p] + i), 5,
+              "XS_pph_sp.txt");
         }
       }
       fclose (filep);
@@ -975,7 +1010,7 @@ SHARE
       }
     }
     // write the results
-    filep = fopen ("XS_pph_sp.txt", "w");
+    filep = IncoherentPhonon_fopen ("XS_pph_sp.txt", "w");
     fprintf (filep, "%d %d\n", data->nphe_approx, data->nxs);
     for (p = 1; p <= data->nphe_approx; p++) {
       for (i = 0; i < data->nxs; i++) {
@@ -994,7 +1029,7 @@ SHARE
     if (filep != NULL) {
       fprintf (data->filep, "computeTotalXS_mph_resum: reading XS multi-phonon resum from file\n");
       fflush (data->filep);
-      fscanf (filep, "%d", &nxs);
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &nxs), 1, "XS_mph_resum.txt");
       if (nxs != data->nxs) {
         fprintf (data->filep, "XS_mph_resum.txt: different nxs: %d %d\n", nxs, data->nxs);
         fprintf (data->filep, "Exiting...\n");
@@ -1002,17 +1037,17 @@ SHARE
         printf ("XS_mph_resum.txt: different nxs: %d %d\n", nxs, data->nxs);
         printf ("Exiting...\n");
         fflush (stdout);
-        exit (1);
+        exit (-1);
       }
       data->xsTot_mph = (double*)malloc ((data->nxs) * sizeof (double));
       for (i = 0; i < data->nxs; i++) {
-        fscanf (filep, "%lf %lf", &aux, (data->xsTot_mph) + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf", &aux, (data->xsTot_mph) + i), 2, "XS_mph_resum.txt");
       }
       fclose (filep);
     } else {
       data->xsTot_mph = (double*)malloc ((data->nxs) * sizeof (double));
       // compute and write the results
-      filep = fopen ("XS_mph_resum.txt", "w");
+      filep = IncoherentPhonon_fopen ("XS_mph_resum.txt", "w");
       fprintf (filep, "%d\n", data->nxs);
       for (i = 0; i < data->nxs; i++) {
         (data->xsTot_mph)[i] = totXS_mph ((data->kabs)[i], data);
@@ -1028,7 +1063,7 @@ SHARE
   ////////////////////////////////////
 
   double
-  sampleKprime_1ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data) {
+  sampleKprime_1ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     // x = kprime/k
     int i;
     double x, px;
@@ -1054,7 +1089,7 @@ SHARE
         fprintf (data->filep, "pxmax: %.6e\n", pxmax);
         fprintf (data->filep, "px: %.6e\n", px);
         fprintf (data->filep, "px/pxmax: %.6e\n", px / pxmax);
-        filep = fopen ("dXSdx_1ph.txt", "w");
+        filep = IncoherentPhonon_fopen ("dXSdx_1ph.txt", "w");
         x = 0;
         while (x <= xmax) {
           px = dXSdx_1ph (x, E, data);
@@ -1062,7 +1097,7 @@ SHARE
           x += xmax / 1000;
         }
         fclose (filep);
-        exit (1);
+        exit (-1);
       }
       if (px / pxmax > rand01 ()) {
         return x;
@@ -1070,7 +1105,7 @@ SHARE
     }
     // What happens if maxIter is exceeded?? return negative value to control
     fprintf (data->filep, "sampleKprime_1ph: maxIter exceeded\n");
-    filep = fopen ("dXSdx_1ph_maxIter_exceeded.txt", "w");
+    filep = IncoherentPhonon_fopen ("dXSdx_1ph_maxIter_exceeded.txt", "w");
     x = 0;
     while (x <= xmax) {
       px = dXSdx_1ph (x, E, data);
@@ -1082,7 +1117,7 @@ SHARE
   };
 
   double
-  sampleKprime_2ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data) {
+  sampleKprime_2ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     // x = kprime/k
     int i;
     double x, px;
@@ -1108,7 +1143,7 @@ SHARE
         fprintf (data->filep, "pxmax: %.6e\n", pxmax);
         fprintf (data->filep, "px: %.6e\n", px);
         fprintf (data->filep, "px/pxmax: %.6e\n", px / pxmax);
-        filep = fopen ("dXSdx_2ph.txt", "w");
+        filep = IncoherentPhonon_fopen ("dXSdx_2ph.txt", "w");
         x = 0;
         while (x <= xmax) {
           px = dXSdx_2ph (x, E, data);
@@ -1116,14 +1151,14 @@ SHARE
           x += xmax / 1000;
         }
         fclose (filep);
-        exit (1);
+        exit (-1);
       }
       if (px / pxmax > rand01 ()) {
         return x;
       }
     }
     // What happens if maxIter is exceeded?? return negative value to control
-    filep = fopen ("dXSdx_2ph_maxIter_exceeded.txt", "w");
+    filep = IncoherentPhonon_fopen ("dXSdx_2ph_maxIter_exceeded.txt", "w");
     x = 0;
     while (x <= xmax) {
       px = dXSdx_2ph (x, E, data);
@@ -1135,7 +1170,7 @@ SHARE
   };
 
   double
-  sampleKprime_3ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data) {
+  sampleKprime_3ph (double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     // x = kprime/k
     int i;
     double x, px;
@@ -1161,7 +1196,7 @@ SHARE
         fprintf (data->filep, "pxmax: %.6e\n", pxmax);
         fprintf (data->filep, "px: %.6e\n", px);
         fprintf (data->filep, "px/pxmax: %.6e\n", px / pxmax);
-        filep = fopen ("dXSdx_3ph.txt", "w");
+        filep = IncoherentPhonon_fopen ("dXSdx_3ph.txt", "w");
         x = 0;
         while (x <= xmax) {
           px = dXSdx_3ph (x, E, data);
@@ -1169,14 +1204,14 @@ SHARE
           x += xmax / 1000;
         }
         fclose (filep);
-        exit (1);
+        exit (-1);
       }
       if (px / pxmax > rand01 ()) {
         return x;
       }
     }
     // What happens if maxIter is exceeded?? return negative value to control
-    filep = fopen ("dXSdx_3ph_maxIter_exceeded.txt", "w");
+    filep = IncoherentPhonon_fopen ("dXSdx_3ph_maxIter_exceeded.txt", "w");
     x = 0;
     while (x <= xmax) {
       px = dXSdx_3ph (x, E, data);
@@ -1188,7 +1223,7 @@ SHARE
   };
 
   double
-  sampleDir (double x, double E, int p, struct IncoherentPhonon_physics_storage_struct* data) {
+  sampleDir (double x, double E, int p, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     // return z=cos(theta)
     if (x <= 0) {
       return 1;
@@ -1231,7 +1266,7 @@ SHARE
         fprintf (data->filep, "pzmax: %.6e\n", pzmax);
         fprintf (data->filep, "pz: %.6e\n", pz);
         fprintf (data->filep, "pz/pzmax: %.6e\n", pz / pzmax);
-        exit (1);
+        exit (-1);
       }
       if (pz / pzmax > rand01 ()) {
         return z;
@@ -1393,7 +1428,7 @@ SHARE
     double Fp = interpFunc (u, data->nF1, data->u1, data->F1);
     if (isnan (Fp)) {
       fprintf (data->filep, "dXSdx_1ph: F1 not interpolated\n");
-      exit (1);
+      exit (-1);
     }
     double alpha = Erat * (data->mRat) * (data->g0);
     double ang = angularIntegral_p_phonon (1, alpha, x);
@@ -1410,7 +1445,7 @@ SHARE
     double Fp = interpFunc (u, data->nF2, data->u2, data->F2);
     if (isnan (Fp)) {
       fprintf (data->filep, "dXSdx_2ph: F2 not interpolated\n");
-      exit (1);
+      exit (-1);
     }
     double alpha = Erat * (data->mRat) * (data->g0);
     double ang = angularIntegral_p_phonon (2, alpha, x);
@@ -1427,7 +1462,7 @@ SHARE
     double Fp = interpFunc (u, data->nF3, data->u3, data->F3);
     if (isnan (Fp)) {
       fprintf (data->filep, "dXSdx_3ph: F3 not interpolated\n");
-      exit (1);
+      exit (-1);
     }
     double alpha = Erat * (data->mRat) * (data->g0);
     double ang = angularIntegral_p_phonon (3, alpha, x);
@@ -1481,7 +1516,7 @@ SHARE
     Fp = interpFunc (u, data->nF1, data->u1, data->F1);
     if (isnan (Fp)) {
       fprintf (data->filep, "totXS_1ph: F1 not interpolated first\n");
-      exit (1);
+      exit (-1);
     }
     f = x * Fp * angularIntegral_p_phonon (1, alpha, x);
     ss = 0.5 * f;
@@ -1491,7 +1526,7 @@ SHARE
       Fp = interpFunc (u, data->nF1, data->u1, data->F1);
       if (isnan (Fp)) {
         fprintf (data->filep, "totXS_1ph: F1 not interpolated i=%d\n", i);
-        exit (1);
+        exit (-1);
       }
       f = x * Fp * angularIntegral_p_phonon (1, alpha, x);
       ss += f;
@@ -1501,7 +1536,7 @@ SHARE
     Fp = interpFunc (u, data->nF1, data->u1, data->F1);
     if (isnan (Fp)) {
       fprintf (data->filep, "totXS_1ph: F1 not interpolated last\n");
-      exit (1);
+      exit (-1);
     }
     f = x * Fp * angularIntegral_p_phonon (1, alpha, x);
     ss += 0.5 * f;
@@ -1535,7 +1570,7 @@ SHARE
     Fp = interpFunc (u, data->nF2, data->u2, data->F2);
     if (isnan (Fp)) {
       fprintf (data->filep, "totXS_2ph: F2 not interpolated first\n");
-      exit (1);
+      exit (-1);
     }
     f = x * Fp * angularIntegral_p_phonon (2, alpha, x);
     ss = 0.5 * f;
@@ -1545,7 +1580,7 @@ SHARE
       Fp = interpFunc (u, data->nF2, data->u2, data->F2);
       if (isnan (Fp)) {
         fprintf (data->filep, "totXS_2ph: F2 not interpolated i=%d\n", i);
-        exit (1);
+        exit (-1);
       }
       f = x * Fp * angularIntegral_p_phonon (2, alpha, x);
       ss += f;
@@ -1555,7 +1590,7 @@ SHARE
     Fp = interpFunc (u, data->nF2, data->u2, data->F2);
     if (isnan (Fp)) {
       fprintf (data->filep, "totXS_2ph: F2 not interpolated last\n");
-      exit (1);
+      exit (-1);
     }
     f = x * Fp * angularIntegral_p_phonon (2, alpha, x);
     ss += 0.5 * f;
@@ -1589,7 +1624,7 @@ SHARE
     Fp = interpFunc (u, data->nF3, data->u3, data->F3);
     if (isnan (Fp)) {
       fprintf (data->filep, "totXS_3ph: F3 not interpolated first u=%f\n", u);
-      exit (1);
+      exit (-1);
     }
     f = x * Fp * angularIntegral_p_phonon (3, alpha, x);
     ss = 0.5 * f;
@@ -1599,7 +1634,7 @@ SHARE
       Fp = interpFunc (u, data->nF3, data->u3, data->F3);
       if (isnan (Fp)) {
         fprintf (data->filep, "totXS_3ph: F3 not interpolated i=%d\n", i);
-        exit (1);
+        exit (-1);
       }
       f = x * Fp * angularIntegral_p_phonon (3, alpha, x);
       ss += f;
@@ -1609,7 +1644,7 @@ SHARE
     Fp = interpFunc (u, data->nF3, data->u3, data->F3);
     if (isnan (Fp)) {
       fprintf (data->filep, "totXS_3ph: F3 not interpolated last\n");
-      exit (1);
+      exit (-1);
     }
     f = x * Fp * angularIntegral_p_phonon (3, alpha, x);
     ss += 0.5 * f;
@@ -1635,11 +1670,11 @@ SHARE
     // F1
     filep = fopen ("F1.txt", "r");
     if (filep != NULL) {
-      fscanf (filep, "%d", &(data->nF1));
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &(data->nF1)), 1, "F1.txt");
       data->u1 = (double*)malloc ((data->nF1) * sizeof (double));
       data->F1 = (double*)malloc ((data->nF1) * sizeof (double));
       for (i = 0; i < data->nF1; i++) {
-        fscanf (filep, "%lf %lf", data->u1 + i, data->F1 + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf", data->u1 + i, data->F1 + i), 2, "F1.txt");
       }
       fclose (filep);
     } else {
@@ -1649,7 +1684,7 @@ SHARE
       data->F1 = (double*)malloc ((data->nF1 + 1) * sizeof (double));
       du = 2. / (data->nF1);
       data->nF1++;
-      filep = fopen ("F1.txt", "a");
+      filep = IncoherentPhonon_fopen ("F1.txt", "a");
       fprintf (filep, "%d\n", data->nF1);
       for (i = 0; i < data->nF1; i++) {
         (data->u1)[i] = -1.0 + i * du;
@@ -1674,11 +1709,11 @@ SHARE
     // F2
     filep = fopen ("F2.txt", "r");
     if (filep != NULL) {
-      fscanf (filep, "%d", &(data->nF2));
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &(data->nF2)), 1, "F2.txt");
       data->u2 = (double*)malloc ((data->nF2) * sizeof (double));
       data->F2 = (double*)malloc ((data->nF2) * sizeof (double));
       for (i = 0; i < data->nF2; i++) {
-        fscanf (filep, "%lf %lf", data->u2 + i, data->F2 + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf", data->u2 + i, data->F2 + i), 2, "F2.txt");
       }
       fclose (filep);
     } else {
@@ -1687,7 +1722,7 @@ SHARE
       data->F2 = (double*)malloc ((data->nF2 + 1) * sizeof (double));
       du = 4. / (data->nF2);
       data->nF2++;
-      filep = fopen ("F2.txt", "a");
+      filep = IncoherentPhonon_fopen ("F2.txt", "a");
       fprintf (filep, "%d\n", data->nF2);
       for (i = 0; i < data->nF2; i++) {
         (data->u2)[i] = -2.0 + i * du;
@@ -1709,11 +1744,11 @@ SHARE
     // F3
     filep = fopen ("F3.txt", "r");
     if (filep != NULL) {
-      fscanf (filep, "%d", &(data->nF3));
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &(data->nF3)), 1, "F3.txt");
       data->u3 = (double*)malloc ((data->nF3) * sizeof (double));
       data->F3 = (double*)malloc ((data->nF3) * sizeof (double));
       for (i = 0; i < data->nF3; i++) {
-        fscanf (filep, "%lf %lf", data->u3 + i, data->F3 + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf", data->u3 + i, data->F3 + i), 2, "F3.txt");
       }
       fclose (filep);
     } else {
@@ -1722,7 +1757,7 @@ SHARE
       data->F3 = (double*)malloc ((data->nF3 + 1) * sizeof (double));
       du = 6. / (data->nF3);
       data->nF3++;
-      filep = fopen ("F3.txt", "a");
+      filep = IncoherentPhonon_fopen ("F3.txt", "a");
       fprintf (filep, "%d\n", data->nF3);
       for (i = 0; i < data->nF3; i++) {
         (data->u3)[i] = -3.0 + i * du;
@@ -1809,7 +1844,7 @@ SHARE
 
     if (n <= 0) {
       fprintf (data->filep, "trapezF2: invalid n = %d\n", n);
-      exit (1);
+      exit (-1);
     }
 
     du1 = (umax - umin) / n;
@@ -1862,7 +1897,7 @@ SHARE
 
     if (n <= 0) {
       printf ("trapezF3: invalid n = %d\n", n);
-      exit (1);
+      exit (-1);
     }
 
     du1 = (umax - umin) / n;
@@ -1915,7 +1950,7 @@ SHARE
 
     if (n <= 0) {
       printf ("trapezF3u2: invalid n = %d\n", n);
-      exit (1);
+      exit (-1);
     }
 
     du2 = (umax - umin) / n;
@@ -1956,7 +1991,7 @@ SHARE
     u1[np1] = umax;
     Fp1[np1] = F1 (u1[np1], data);
     sprintf (fn, "F1_conv.txt");
-    filep = fopen (fn, "w");
+    filep = IncoherentPhonon_fopen (fn, "w");
     fprintf (filep, "%d\n", np1 + 1);
     for (i = 0; i <= np1; i++) {
       fprintf (filep, "%.16e %.16e\n", u1[i], Fp1[i]);
@@ -1971,7 +2006,7 @@ SHARE
       umax = p;
       du = (umax - umin) / np2;
       sprintf (fn, "F%d_conv.txt", p);
-      filep = fopen (fn, "w");
+      filep = IncoherentPhonon_fopen (fn, "w");
       for (i = 0; i < np2; i++) {
         u2[i] = umin + i * du;
         Fp2[i] = convolution (u2[i], np1 + 1, u1, Fp1, data);
@@ -2056,7 +2091,7 @@ SHARE
   /////////////////////////////////////
 
   void
-  sample_Kprime_and_Dir_mph (double kabs, double* x, double* z, struct IncoherentPhonon_physics_storage_struct* data) {
+  sample_Kprime_and_Dir_mph (double kabs, double* x, double* z, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     // x = kprime/kabs
     // z = cos(theta)
     int i;
@@ -2068,7 +2103,7 @@ SHARE
     // rejection method
     // for(i=0;i<maxIter;i++) {
     while (1) {
-      u = sample_u_mph (Erat, data);
+      u = sample_u_mph (Erat, data, _particle);
       if (isnan (u)) {
         printf ("u nan: %f %f %f\n", kabs, E, Erat);
       }
@@ -2077,7 +2112,7 @@ SHARE
         continue;
       }
       *x = sqrt (x2);
-      Q2 = sample_Q2_mph (u, Erat, data);
+      Q2 = sample_Q2_mph (u, Erat, data, _particle);
       *z = (1.0 + x2 - iEMrat * Q2) / (2 * (*x));
       if (fabs (*z) <= 1) {
         return;
@@ -2088,7 +2123,7 @@ SHARE
   };
 
   double
-  sample_u_mph (double umax, struct IncoherentPhonon_physics_storage_struct* data) {
+  sample_u_mph (double umax, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     int i;
     double u, f, fmax, a1, a2;
     int np = data->np_u_mph;
@@ -2124,7 +2159,7 @@ SHARE
   };
 
   double
-  sample_Q2_mph (double u, double Erat, struct IncoherentPhonon_physics_storage_struct* data) {
+  sample_Q2_mph (double u, double Erat, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     int i;
     int np = data->np_u_mph;
     double Q2, f, fmax, Q2m;
@@ -2147,6 +2182,8 @@ SHARE
       fmax = interpFunc (u, np, data->u, data->dXSdQ2_Fmax_mph);
       Q2m = interpFunc (u, np, data->u, data->dXSdQ2_Q2max_mph);
       fmax = (data->dXSdQ2_Fmax_mph)[data->np_u_mph - 1];
+      Q2min = (data->Q2min)[0];
+      Q2max = (data->Q2max)[0];
       printf ("u<data->u[0]\n");
     } else if (u > (data->u)[np - 1]) {
       u1 = (data->u)[np - 1];
@@ -2173,13 +2210,13 @@ SHARE
       if (isnan (fmax)) {
         printf ("isnan Q2min\n");
         printf ("%f %f %.6e\n", u, Q2min, u / Q2min);
-        exit (1);
+        exit (-1);
       }
       f = SFuncInterp (u / Q2max, Q2max, data);
       if (isnan (f)) {
         printf ("isnan Q2max\n");
         printf ("%f %f %.6e\n", u, Q2max, u / Q2max);
-        exit (1);
+        exit (-1);
       }
       if (f > fmax) {
         fmax = f;
@@ -2196,7 +2233,7 @@ SHARE
       if (isnan (f)) {
         printf ("isnan Q2\n");
         printf ("%f %f %.6e\n", u, Q2, u / Q2);
-        exit (1);
+        exit (-1);
       }
       if (f / fmax > rand01 ()) {
         return Q2;
@@ -2227,16 +2264,22 @@ SHARE
     printf ("umin: %f\n", umin);
     fflush (stdout);
     // look for umax
-    filep = fopen ("tirar.txt", "w");
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
+    filep = IncoherentPhonon_fopen ("tirar.txt", "w");
+    #endif
     u = 0;
     xs = quad_dXSdu_mph (u, data);
     while (fabs (xs - 2 * PI) > 0.01) {
       u += 1;
       xs = quad_dXSdu_mph (u, data);
+      #ifdef INCOHERENTPHONON_DEBUG_FILES
       fprintf (filep, "%f %.6e %.6e\n", u, xs, fabs (xs - 2 * PI));
       fflush (filep);
+      #endif
     }
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     fclose (filep);
+    #endif
     umax = u;
     printf ("umax: %f\n", umax);
     fflush (stdout);
@@ -2279,7 +2322,7 @@ SHARE
       fflush (stdout);
       if (isnan (xs)) {
         printf ("u: %f\n", u);
-        exit (1);
+        exit (-1);
       }
       (data->u)[i] = u;
       (data->dXSdu_mph)[i] = xs;
@@ -2348,7 +2391,7 @@ SHARE
         printf ("quad_dXSdu_mph a: n>nFCmax for u = %f Q2max = %.6e\n", u, Q2max);
         printf ("%.6e %.6e %.6e\n", s2, s1, s2 - s1);
         fflush (stdout);
-        exit (1);
+        exit (-1);
       }
       s1 = s2;
       s2 = trapez_dXSdu_mph (u, n, Q2max, data);
@@ -2380,7 +2423,7 @@ SHARE
       if (n > nFCmax) {
         printf ("quad_dXSdu_mph b: n>nFCmax for u = %f Q2max = %.6e\n", u, Q2max);
         printf ("%.6e %.6e %.6e\n", s2, s1, s2 - s1);
-        exit (1);
+        exit (-1);
       }
       s1 = s2;
       s2 = trapez_dXSdu_mph (u, n, Q2max, data);
@@ -2411,7 +2454,7 @@ SHARE
         if (n > nFCmax) {
           printf ("quad_dXSdu_mph c: n>nFCmax for u = %f Q2max = %.6e\n", u, Q2max);
           printf ("%.6e %.6e %.6e\n", s2, s1, s2 - s1);
-          exit (1);
+          exit (-1);
         }
         s1 = s2;
         s2 = trapez_dXSdu_mph (u, n, Q2max, data);
@@ -2505,7 +2548,9 @@ SHARE
     n = 10000;
     dQ2 = 50. / n;
 
-    filep = fopen ("dXSdQ2_mph.txt", "w");
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
+    filep = IncoherentPhonon_fopen ("dXSdQ2_mph.txt", "w");
+    #endif
     for (i = 0; i < np; i++) {
       u = (data->u)[i];
       pfm[i] = -1.0;
@@ -2513,14 +2558,18 @@ SHARE
       for (j = 0; j < n; j++) {
         Q2 = j * dQ2;
         xs = SFuncInterp (u / Q2, Q2, data);
+        #ifdef INCOHERENTPHONON_DEBUG_FILES
         fprintf (filep, "%d %f %f %.6e\n", i, u, Q2, xs);
+        #endif
         if (xs > pfm[i]) {
           pfm[i] = xs;
           pQ2[i] = Q2;
         }
       }
+      #ifdef INCOHERENTPHONON_DEBUG_FILES
       fprintf (filep, "\n\n");
       fflush (filep);
+      #endif
       // limits
       Q2min[i] = 0;
       Q2 = pQ2[i];
@@ -2545,7 +2594,9 @@ SHARE
         }
       }
     }
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     fclose (filep);
+    #endif
 
     data->dXSdQ2_Q2max_mph = pQ2;
     data->dXSdQ2_Fmax_mph = pfm;
@@ -2572,11 +2623,11 @@ SHARE
     if (filep != NULL) {
       fprintf (data->filep, "compute_SQ2_mph: read SQ2\n");
       fflush (data->filep);
-      fscanf (filep, "%d", &(data->np_Q2_mph));
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &(data->np_Q2_mph)), 1, "SQ2_mph.txt");
       data->Q2 = (double*)malloc ((data->np_Q2_mph) * sizeof (double));
       data->SQ2_mph = (double*)malloc ((data->np_Q2_mph) * sizeof (double));
       for (i = 0; i < (data->np_Q2_mph); i++) {
-        fscanf (filep, "%lf %lf", (data->Q2) + i, (data->SQ2_mph) + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf", (data->Q2) + i, (data->SQ2_mph) + i), 2, "SQ2_mph.txt");
       }
       fclose (filep);
       return;
@@ -2599,29 +2650,41 @@ SHARE
 
     tol = 1.0e-6;
 
-    filep2 = fopen ("Qlim.txt", "a");
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
+    filep2 = IncoherentPhonon_fopen ("Qlim.txt", "a");
+    #endif
 
-    filep = fopen ("SQ2_mph_comp.txt", "w");
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
+    filep = IncoherentPhonon_fopen ("SQ2_mph_comp.txt", "w");
+    #endif
     fprintf (data->filep, "compute_SQ2_mph: open\n");
     fflush (data->filep);
 
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     fprintf (filep, "%d\n", np);
+    #endif
     Q2 = Q2min;
     for (i = 0; i < np; i++) {
       ximin = -100;
+      #ifdef INCOHERENTPHONON_DEBUG_FILES
       fprintf (filep2, "==========\n");
       fflush (filep2);
+      #endif
       if (fabs (SFuncInterp (ximin, Q2, data)) < 1.0e-12) {
         while (fabs (SFuncInterp (ximin, Q2, data)) < 1.0e-12) {
+          #ifdef INCOHERENTPHONON_DEBUG_FILES
           fprintf (filep2, "0 %f %f %.16e\n", Q2, ximin, SFuncInterp (ximin, Q2, data));
           fflush (filep2);
+          #endif
           ximin += 1;
         }
         ximin -= 1;
       } else {
         while (fabs (SFuncInterp (ximin, Q2, data)) < 1.0e-12) {
+          #ifdef INCOHERENTPHONON_DEBUG_FILES
           fprintf (filep2, "0 %f %f %.16e\n", Q2, ximin, SFuncInterp (ximin, Q2, data));
           fflush (filep2);
+          #endif
           ximin -= 1;
         }
         ximin += 1;
@@ -2629,32 +2692,42 @@ SHARE
       ximax = 100;
       if (fabs (SFuncInterp (ximax, Q2, data)) < 1.0e-12) {
         while (fabs (SFuncInterp (ximax, Q2, data)) < 1.0e-12) {
+          #ifdef INCOHERENTPHONON_DEBUG_FILES
           fprintf (filep2, "1 %f %f %.16e\n", Q2, ximax, SFuncInterp (ximax, Q2, data));
           fflush (filep2);
+          #endif
           ximax -= 1;
         }
         ximax += 1;
       } else {
         while (fabs (SFuncInterp (ximax, Q2, data)) < 1.0e-12) {
+          #ifdef INCOHERENTPHONON_DEBUG_FILES
           fprintf (filep2, "1 %f %f %.16e\n", Q2, ximax, SFuncInterp (ximax, Q2, data));
           fflush (filep2);
+          #endif
           ximax += 1;
         }
         ximax -= 1;
       }
       (data->Q2)[i] = Q2;
       (data->SQ2_mph)[i] = quadFunc (ximin, ximax, Q2, tol, data, SFuncInterp);
+      #ifdef INCOHERENTPHONON_DEBUG_FILES
       fprintf (filep, "%f %.6e\n", (data->Q2)[i], (data->SQ2_mph)[i]);
       fflush (filep);
+      #endif
       Q2 += dQ2;
     }
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     fclose (filep);
+    #endif
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     fclose (filep2);
+    #endif
 
     fprintf (data->filep, "compute_SQ2_mph: end\n");
 
     // write the results
-    filep = fopen ("SQ2_mph.txt", "w");
+    filep = IncoherentPhonon_fopen ("SQ2_mph.txt", "w");
     fprintf (filep, "%d\n", data->np_Q2_mph);
     for (i = 0; i < (data->np_Q2_mph); i++) {
       fprintf (filep, "%f %.6e\n", (data->Q2)[i], (data->SQ2_mph)[i]);
@@ -2673,7 +2746,7 @@ SHARE
     if (filep != NULL) {
       fprintf (data->filep, "compute_dXSdu_dXSdQ2_max_mph: reading dXSdu_dXSdQ2_max_mph.txt\n");
       fflush (data->filep);
-      fscanf (filep, "%d", &(data->np_u_mph));
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &(data->np_u_mph)), 1, "dXSdu_dXSdQ2_max_mph.txt");
       data->u = (double*)malloc ((data->np_u_mph) * sizeof (double));
       data->dXSdu_mph = (double*)malloc ((data->np_u_mph) * sizeof (double));
       data->Q2min = (double*)malloc ((data->np_u_mph) * sizeof (double));
@@ -2681,8 +2754,9 @@ SHARE
       data->dXSdQ2_Q2max_mph = (double*)malloc ((data->np_u_mph) * sizeof (double));
       data->dXSdQ2_Fmax_mph = (double*)malloc ((data->np_u_mph) * sizeof (double));
       for (i = 0; i < (data->np_u_mph); i++) {
-        fscanf (filep, "%lf %lf %lf %lf %lf %lf", (data->u) + i, (data->dXSdu_mph) + i, (data->Q2min) + i, (data->Q2max) + i, (data->dXSdQ2_Q2max_mph) + i,
-                (data->dXSdQ2_Fmax_mph) + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf %lf %lf %lf %lf", (data->u) + i, (data->dXSdu_mph) + i, (data->Q2min) + i, (data->Q2max) + i,
+                                             (data->dXSdQ2_Q2max_mph) + i, (data->dXSdQ2_Fmax_mph) + i),
+                                     6, "dXSdu_dXSdQ2_max_mph.txt");
       }
       fclose (filep);
     } else {
@@ -2691,7 +2765,7 @@ SHARE
       compute_dXSdu_mph (data);
       compute_dXSdQ2_max_mph (data);
       // write the results
-      filep = fopen ("dXSdu_dXSdQ2_max_mph.txt", "w");
+      filep = IncoherentPhonon_fopen ("dXSdu_dXSdQ2_max_mph.txt", "w");
       fprintf (filep, "%d\n", data->np_u_mph);
       for (i = 0; i < (data->np_u_mph); i++) {
         fprintf (filep, "%f %.6e %.6e %.6e %.6e %.6e\n", (data->u)[i], (data->dXSdu_mph)[i], (data->Q2min)[i], (data->Q2max)[i], (data->dXSdQ2_Q2max_mph)[i],
@@ -2710,7 +2784,6 @@ SHARE
     double E, x, xmin, xmax, dx, z, dz, u, Q2, tsp, Erat, Q2f;
     double fac1, fac2, yp, g0, g0Q2;
     double S, s1, ss;
-    double Se, s1e;
     double stol = 1.0e-8;
     FILE* filep;
 
@@ -2731,7 +2804,6 @@ SHARE
     while (1) {
       u = Erat * (1.0 - x * x);
       s1 = 0;
-      s1e = 0;
       for (j = 0; j <= nz; j++) {
         z = -1.0 + j * dz;
         Q2 = Q2f * (1.0 + x * x - 2.0 * x * z);
@@ -2742,7 +2814,7 @@ SHARE
         }
         if (isnan (S)) {
           printf ("%f %f %.6e %.6e %.6e\n", x, z, u, Q2, S);
-          exit (1);
+          exit (-1);
         }
         // normalization
         g0Q2 = g0 * Q2;
@@ -2759,10 +2831,8 @@ SHARE
         //
         if (j != 0 && j != nz) {
           s1 += S;
-          s1e += Se;
         } else {
           s1 += 0.5 * S;
-          s1e += 0.5 * Se;
         }
       }
       if (x * x * dz * s1 < stol) {
@@ -2775,7 +2845,6 @@ SHARE
     while (1) {
       u = Erat * (1.0 - x * x);
       s1 = 0;
-      s1e = 0;
       for (j = 0; j <= nz; j++) {
         z = -1.0 + j * dz;
         Q2 = Q2f * (1.0 + x * x - 2.0 * x * z);
@@ -2786,7 +2855,7 @@ SHARE
         }
         if (isnan (S)) {
           printf ("%f %f %.6e %.6e %.6e\n", x, z, u, Q2, S);
-          exit (1);
+          exit (-1);
         }
         // normalization
         g0Q2 = g0 * Q2;
@@ -2803,10 +2872,8 @@ SHARE
         //
         if (j != 0 && j != nz) {
           s1 += S;
-          s1e += Se;
         } else {
           s1 += 0.5 * S;
-          s1e += 0.5 * Se;
         }
       }
       if (x * x * dz * s1 < stol) {
@@ -2816,9 +2883,11 @@ SHARE
       x += dx;
     }
 
-    filep = fopen ("xlim.txt", "a");
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
+    filep = IncoherentPhonon_fopen ("xlim.txt", "a");
     fprintf (filep, "%.6e %.6e %.6e %.6e\n", kabs, E, xmin, xmax);
     fclose (filep);
+    #endif
 
     nx = 10000;
     dx = (xmax - xmin) / nx;
@@ -2838,7 +2907,7 @@ SHARE
         }
         if (isnan (S)) {
           printf ("%f %f %.6e %.6e %.6e\n", x, z, u, Q2, S);
-          exit (1);
+          exit (-1);
         }
         // normalization
         g0Q2 = g0 * Q2;
@@ -3037,11 +3106,11 @@ SHARE
 
     if (imax == imin) {
       printf ("imax = imin %d %d\n", imin, imax);
-      exit (1);
+      exit (-1);
     }
     if (xi < xi_[imin] || xi > xi_[imax]) {
       printf ("bad bracketing: %d %d %f %f %f\n", imin, imax, xi_[imin], xi, xi_[imax]);
-      exit (1);
+      exit (-1);
     }
 
     a = (xi - xi_[imin]) / (xi_[imax] - xi_[imin]);
@@ -3174,7 +3243,7 @@ SHARE
 
     if (n <= 0) {
       printf ("quad: invalid n = %d\n", n);
-      exit (1);
+      exit (-1);
     }
 
     du = (umax - umin) / n;
@@ -3205,17 +3274,17 @@ SHARE
 
     filep = fopen ("sp.txt", "r");
     if (filep != NULL) {
-      fscanf (filep, "%d", &ntsp);
-      fscanf (filep, "%lf %lf", &(data->xi1), &(data->xi2));
-      fscanf (filep, "%lf", &(data->aH3));
-      fscanf (filep, "%lf", &(data->aH4));
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &ntsp), 1, "sp.txt");
+      IncoherentPhonon_read_check (fscanf (filep, "%lf %lf", &(data->xi1), &(data->xi2)), 2, "sp.txt");
+      IncoherentPhonon_read_check (fscanf (filep, "%lf", &(data->aH3)), 1, "sp.txt");
+      IncoherentPhonon_read_check (fscanf (filep, "%lf", &(data->aH4)), 1, "sp.txt");
       xi_ = (double*)malloc (ntsp * sizeof (double));
       tsp_ = (double*)malloc (ntsp * sizeof (double));
       g_ = (double*)malloc (ntsp * sizeof (double));
       d2g_ = (double*)malloc (ntsp * sizeof (double));
       H_ = (double*)malloc (ntsp * sizeof (double));
       for (i = 0; i < ntsp; i++) {
-        fscanf (filep, "%lf %lf %lf %lf %lf", xi_ + i, tsp_ + i, g_ + i, d2g_ + i, H_ + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf %lf %lf %lf", xi_ + i, tsp_ + i, g_ + i, d2g_ + i, H_ + i), 5, "sp.txt");
       }
       fclose (filep);
       data->ntsp = ntsp;
@@ -3266,7 +3335,7 @@ SHARE
     if (ntsp <= 0) {
       printf ("computeSaddlePointSol: invalid ntsp %d\n", ntsp);
       fprintf (data->filep, "computeSaddlePointSol: invalid ntsp %d\n", ntsp);
-      exit (1);
+      exit (-1);
     }
 
     dximax = (ximax - ximin) / ntsp;
@@ -3316,7 +3385,7 @@ SHARE
     d2g_ = (double*)malloc (ntsp * sizeof (double));
     H_ = (double*)malloc (ntsp * sizeof (double));
 
-    filep = fopen ("sp.txt", "w");
+    filep = IncoherentPhonon_fopen ("sp.txt", "w");
     fprintf (filep, "%d\n", ntsp);
     fprintf (filep, "%f %f\n", data->xi1, data->xi2);
     fprintf (filep, "%.16e\n", data->aH3);
@@ -3439,7 +3508,7 @@ SHARE
   };
 
   double
-  sampleKprime_pph_gauss (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data) {
+  sampleKprime_pph_gauss (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     // x = kprime/k
     int i;
     double x, px;
@@ -3468,7 +3537,7 @@ SHARE
         fprintf (data->filep, "px: %.6e\n", px);
         fprintf (data->filep, "px/pxmax: %.6e\n", px / pxmax);
         fflush (data->filep);
-        filep = fopen ("dXSdx_pph_gauss.txt", "w");
+        filep = IncoherentPhonon_fopen ("dXSdx_pph_gauss.txt", "w");
         fprintf (filep, "p: %d\n", p);
         x = 0;
         while (x <= xmax) {
@@ -3477,14 +3546,14 @@ SHARE
           x += xmax / 1000;
         }
         fclose (filep);
-        exit (1);
+        exit (-1);
       }
       if (px / pxmax > rand01 ()) {
         return x;
       }
     }
     // What happens if maxIter is exceeded?? return negative value to control
-    filep = fopen ("dXSdx_pph_gauss_maxIter_exceeded.txt", "w");
+    filep = IncoherentPhonon_fopen ("dXSdx_pph_gauss_maxIter_exceeded.txt", "w");
     fprintf (filep, "p: %d\n", p);
     x = 0;
     while (x <= xmax) {
@@ -3611,7 +3680,7 @@ SHARE
   ///////////////////////////////////////////////
 
   double
-  sampleKprime_pph_sp (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data) {
+  sampleKprime_pph_sp (int p, double kabs, struct IncoherentPhonon_physics_storage_struct* data, _class_particle* _particle) {
     // x = kprime/k
     FILE* filep;
     int i;
@@ -3637,7 +3706,7 @@ SHARE
         fprintf (data->filep, "pxmax: %.6e\n", pxmax);
         fprintf (data->filep, "px: %.6e\n", px);
         fprintf (data->filep, "px/pxmax: %.6e\n", px / pxmax);
-        filep = fopen ("dXSdx_pph_sp.txt", "w");
+        filep = IncoherentPhonon_fopen ("dXSdx_pph_sp.txt", "w");
         fprintf (filep, "p: %d\n", p);
         x = 0;
         while (x <= xmax) {
@@ -3646,14 +3715,14 @@ SHARE
           x += xmax / 1000;
         }
         fclose (filep);
-        exit (1);
+        exit (-1);
       }
       if (px / pxmax > rand01 ()) {
         return x;
       }
     }
     // What happens if maxIter is exceeded?? return negative value to control
-    filep = fopen ("dXSdx_pph_sp_maxIter_exceeded.txt", "w");
+    filep = IncoherentPhonon_fopen ("dXSdx_pph_sp_maxIter_exceeded.txt", "w");
     fprintf (filep, "p: %d\n", p);
     x = 0;
     while (x <= xmax) {
@@ -3864,7 +3933,7 @@ SHARE
       */
       fprintf (data->filep, "tspInterp_p: xi<xi_p[0]\n");
       printf ("tspInterp_p: xi<xi_p[0]\n");
-      exit (1);
+      exit (-1);
     }
     if (xi > xi_[ntsp_ - 1]) {
       /*
@@ -3877,7 +3946,7 @@ SHARE
       */
       fprintf (data->filep, "tspInterp_p: xi>xi_p[ntsp_-1]\n");
       printf ("tspInterp_p: xi<xi_p[ntsp_-1]\n");
-      exit (1);
+      exit (-1);
     }
 
     // linear interpolation otherwise
@@ -3894,11 +3963,11 @@ SHARE
 
     if (imax == imin) {
       printf ("imax = imin %d %d\n", imin, imax);
-      exit (1);
+      exit (-1);
     }
     if (xi < xi_[imin] || xi > xi_[imax]) {
       printf ("bad bracketing: %d %d %f %f %f\n", imin, imax, xi_[imin], xi, xi_[imax]);
-      exit (1);
+      exit (-1);
     }
 
     a = (xi - xi_[imin]) / (xi_[imax] - xi_[imin]);
@@ -3920,7 +3989,7 @@ SHARE
       fprintf (data->filep, "computeSP_p: ximin: %.16e ximax: %.16e\n", ximin, ximax);
       fflush (data->filep);
       printf ("computeSP_p: ximin: %.16e ximax: %.16e\n", ximin, ximax);
-      exit (1);
+      exit (-1);
     }
 
     fprintf (data->filep, "computeSP_p: try open sp_p.txt\n");
@@ -3929,6 +3998,7 @@ SHARE
       fprintf (data->filep, "computeSP_p: opened\n");
       fflush (data->filep);
       nread = fscanf (filep, "%d", &ntsp);
+      IncoherentPhonon_read_check (nread, 1, "sp_p.txt");
       fprintf (data->filep, "computeSP_p: nread %d ntsp %d\n", nread, ntsp);
       fflush (data->filep);
       xi_ = (double*)malloc (ntsp * sizeof (double));
@@ -3938,7 +4008,7 @@ SHARE
       fprintf (data->filep, "computeSP_p: reading\n");
       fflush (data->filep);
       for (i = 0; i < ntsp; i++) {
-        fscanf (filep, "%lf %lf %lf %lf", xi_ + i, tsp_ + i, g_ + i, d2gDg_ + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf %lf %lf", xi_ + i, tsp_ + i, g_ + i, d2gDg_ + i), 4, "sp_p.txt");
       }
       fclose (filep);
 
@@ -3971,7 +4041,7 @@ SHARE
     g_ = (double*)malloc (ntsp * sizeof (double));
     d2gDg_ = (double*)malloc (ntsp * sizeof (double));
 
-    filep = fopen ("sp_p.txt", "w");
+    filep = IncoherentPhonon_fopen ("sp_p.txt", "w");
     fprintf (filep, "%d\n", ntsp);
     fflush (filep);
     xi = ximin;
@@ -4156,13 +4226,13 @@ SHARE
     fprintf (data->filep, "exactS: open Gs done\n");
     fflush (data->filep);
     if (filep != NULL) {
-      fscanf (filep, "%d", &n);
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &n), 1, "Gs.txt");
       printf ("n=%d\n", n);
       s = (double*)malloc (n * sizeof (double));
       rGs = (double*)malloc (n * sizeof (double));
       iGs = (double*)malloc (n * sizeof (double));
       for (i = 0; i < n; i++) {
-        fscanf (filep, "%lf %lf %lf", s + i, rGs + i, iGs + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf %lf", s + i, rGs + i, iGs + i), 3, "Gs.txt");
       }
       fclose (filep);
     } else {
@@ -4172,7 +4242,7 @@ SHARE
       s = (double*)malloc (n * sizeof (double));
       rGs = (double*)malloc (n * sizeof (double));
       iGs = (double*)malloc (n * sizeof (double));
-      filep = fopen ("Gs.txt", "w");
+      filep = IncoherentPhonon_fopen ("Gs.txt", "w");
       fprintf (filep, "%d\n", n);
       for (i = 0; i < n; i++) {
         s[i] = smin + i * ds;
@@ -4183,7 +4253,7 @@ SHARE
       fclose (filep);
     }
 
-    filep = fopen ("exactS.txt", "w");
+    filep = IncoherentPhonon_fopen ("exactS.txt", "w");
     nu = nu1;
     while (nu < nu2) {
       u = (h * nu) / data->Emax;
@@ -4291,12 +4361,15 @@ SHARE
     int n;
     double s1, s2;
     double relTol;
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     FILE* filep;
+    filep = IncoherentPhonon_fopen ("quad.txt", "a");
+    #endif
 
-    filep = fopen ("quad.txt", "a");
-
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     fprintf (filep, "===============\n");
     fflush (filep);
+    #endif
 
     n = 100;
     s1 = trapezFunc (n, x1, x2, v, data, func);
@@ -4307,8 +4380,10 @@ SHARE
     } else {
       relTol = tol * fabs (0.5 * (s1 + s2));
     }
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     fprintf (filep, "%f %d %.6e %.6e %.16e %.16e\n", v, n, s1, s2, s2 - s1, relTol);
     fflush (filep);
+    #endif
     while (n < nFCmax) {
       if (fabs (0.5 * (s1 + s2)) < 10) {
         relTol = tol;
@@ -4316,19 +4391,25 @@ SHARE
         relTol = tol * fabs (0.5 * (s1 + s2));
       }
       if (fabs (s2 - s1) < relTol) {
+        #ifdef INCOHERENTPHONON_DEBUG_FILES
         fprintf (filep, "===============\n");
         fclose (filep);
+        #endif
         return s2;
       }
       n *= 2;
       s1 = s2;
       s2 = trapezFunc (n, x1, x2, v, data, func);
+      #ifdef INCOHERENTPHONON_DEBUG_FILES
       fprintf (filep, "%f %d %.6e %.6e %.16e %.16e\n", v, n, s1, s2, s2 - s1, relTol);
       fflush (filep);
+      #endif
     }
 
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
     fprintf (filep, "===============\n");
     fclose (filep);
+    #endif
 
     printf ("quadFunc: not converged\n");
     printf ("%f %f %d %.6e %.6e %.16e\n", x1, x2, n, s1, s2, s2 - s1);
@@ -4344,7 +4425,7 @@ SHARE
 
     if (n <= 0) {
       printf ("quad: invalid n = %d\n", n);
-      exit (1);
+      exit (-1);
     }
 
     du = (umax - umin) / n;
@@ -4441,13 +4522,13 @@ SHARE
     fprintf (data->filep, " compute_dXS_dEp_dOmega: open Gs done\n");
     fflush (data->filep);
     if (filep != NULL) {
-      fscanf (filep, "%d", &n);
+      IncoherentPhonon_read_check (fscanf (filep, "%d", &n), 1, "Gs.txt");
       printf ("n=%d\n", n);
       s = (double*)malloc (n * sizeof (double));
       rGs = (double*)malloc (n * sizeof (double));
       iGs = (double*)malloc (n * sizeof (double));
       for (i = 0; i < n; i++) {
-        fscanf (filep, "%lf %lf %lf", s + i, rGs + i, iGs + i);
+        IncoherentPhonon_read_check (fscanf (filep, "%lf %lf %lf", s + i, rGs + i, iGs + i), 3, "Gs.txt");
       }
       fclose (filep);
       // assign
@@ -4462,7 +4543,7 @@ SHARE
       s = (double*)malloc (n * sizeof (double));
       rGs = (double*)malloc (n * sizeof (double));
       iGs = (double*)malloc (n * sizeof (double));
-      filep = fopen ("Gs.txt", "w");
+      filep = IncoherentPhonon_fopen ("Gs.txt", "w");
       fprintf (filep, "%d\n", n);
       for (i = 0; i < n; i++) {
         s[i] = smin + i * ds;
@@ -4485,10 +4566,10 @@ SHARE
     Epmax = E + 10 * (data->Emax);
     dEp = (Epmax - Epmin) / 1000;
 
-    filep = fopen ("double_diff_XS.txt", "w");
+    filep = IncoherentPhonon_fopen ("double_diff_XS.txt", "w");
     fprintf (filep, "#E: %f\n", E);
     fflush (filep);
-    filep2 = fopen ("XS_mp.txt", "w");
+    filep2 = IncoherentPhonon_fopen ("XS_mp.txt", "w");
     fprintf (filep2, "#E: %f\n", E);
     fflush (filep2);
     z = -1.0;
@@ -4511,7 +4592,7 @@ SHARE
       fflush (filep2);
       z += dz;
     }
-    fclose (filep2);
+    fclose (filep);
     fclose (filep2);
   }
 
@@ -4568,7 +4649,7 @@ SHARE
     }
     if (data->nphe > 3) {
       fprintf (data->filep, "dXS_dEp_dO: too large nphe = %d\n", data->nphe);
-      exit (1);
+      exit (-1);
     }
 
     EDW = exp (-W);
@@ -4595,7 +4676,7 @@ SHARE
       break;
     default:
       fprintf (data->filep, "dXS_dEp_dO: bad type %d\n", type);
-      exit (1);
+      exit (-1);
     }
 
     *XSmphon = (data->sigmaCoh + data->sigmaInc) * x * Smp / (4.0 * PI * Emax);
@@ -4655,14 +4736,14 @@ SHARE
     double *e, *Z, norm;
     FILE* filep;
 
-    filep = fopen (data->dosfn, "r");
+    filep = Open_File (data->dosfn, "r", NULL);
 
     if (filep == NULL) {
       fprintf (data->filep, "readDos: dos file %s not found\n", data->dosfn);
       fprintf (data->filep, "stopping computation\n");
       printf ("readDos: dos file %s not found\n", data->dosfn);
       printf ("stopping computation\n");
-      exit (1);
+      exit (-1);
     }
 
     while (strcmp (s, snp)) {
@@ -4672,16 +4753,16 @@ SHARE
         printf ("stopping computation\n");
         fprintf (data->filep, "readDoS: not valid file %s\n", data->dosfn);
         fprintf (data->filep, "stopping computation\n");
-        exit (1);
+        exit (-1);
       }
     }
-    nread = fscanf (filep, "%d", &np);
+    IncoherentPhonon_read_check (fscanf (filep, "%d", &np), 1, data->dosfn);
 
     e = (double*)malloc (np * sizeof (double));
     Z = (double*)malloc (np * sizeof (double));
 
     for (i = 0; i < np; i++) {
-      nread = fscanf (filep, "%lf %lf", e + i, Z + i);
+      IncoherentPhonon_read_check (fscanf (filep, "%lf %lf", e + i, Z + i), 2, data->dosfn);
     }
 
     fclose (filep);
@@ -4731,11 +4812,13 @@ SHARE
     free (e);
     free (Z);
 
-    filep = fopen ("interpDoS.txt", "w");
+    #ifdef INCOHERENTPHONON_DEBUG_FILES
+    filep = IncoherentPhonon_fopen ("interpDoS.txt", "w");
     for (i = 0; i < 10001; i++) {
       fprintf (filep, "%.16e %.16e\n", i * (data->Emax) / 10000, dos (i * (data->Emax) / 10000, data));
     }
     fclose (filep);
+    #endif
   };
 
   //////////////////////////////
@@ -4746,7 +4829,7 @@ SHARE
   setParams (struct IncoherentPhonon_physics_storage_struct* data, int nphe_exact, int nphe_approx, int approx, int mph_resum, double T, double density, double M,
              double sigmaCoh, double sigmaInc, double kabsmin, double kabsmax, int nxs, char* dosfn, int ntsp, double ximin, double ximax, char* filelog) {
     // log file
-    data->filep = fopen (filelog, "w");
+    data->filep = IncoherentPhonon_fopen (filelog, "w");
     fprintf (data->filep, "Initializing\n");
 
     data->nphe_exact = nphe_exact;
